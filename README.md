@@ -26,7 +26,8 @@ Evidence tools (netlify/lib/evidence.mts): free, official, no API key needed
 | `netlify/functions/board.mts` | Builds the board. Uses JSON-schema structured output so the panel always parses. |
 | `netlify/functions/chat.mts` | One advisor's reply, streamed as NDJSON. Runs up to 3 rounds of lookups, then answers within Netlify's 60-second streaming limit. |
 | `netlify/lib/evidence.mts` | The data-source tools and the list of allowed official domains. |
-| `scripts/make-icons.py` | Regenerates the PNG icons. |
+| `scripts/` | `make-icons.py` (PNG icons), `mock-server.mjs` + `smoke-ui.cjs` (phone UI smoke test, no API key needed), `test-evidence.mts` (evidence fixture test) |
+| `.claude/agents/`, `.claude/skills/`, `CLAUDE.md` | The Claude Code expert team that maintains this app. See [docs/expert-roster.md](docs/expert-roster.md). |
 
 ## Official data sources
 
