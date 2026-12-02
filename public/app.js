@@ -1,0 +1,391 @@
+// Advisory Board — client. No build step: plain ES modules.
+const $ = (sel, el = document) => el.querySelector(sel);
+const app = $("#app");
+
+// ------------------------------------------------------------ storage (this device only)
+const KEY = "ab.boards.v1";
+const CODE_KEY = "ab.accessCode";
+const store = {
+  all() {
+    try { return JSON.parse(localStorage.getItem(KEY)) ?? []; } catch { return []; }
+  },
+  save(list) {
+    try { localStorage.setItem(KEY, JSON.stringify(list)); } catch (e) { console.warn("Could not save", e); }
+  },
+  get(id) { return this.all().find((b) => b.id === id); },
+  put(entry) {
+    const list = this.all().filter((b) => b.id !== entry.id);
+    list.unshift(entry);
+    this.save(list.slice(0, 30));
+  },
+  code() { try { return localStorage.getItem(CODE_KEY) ?? ""; } catch { return ""; } },
+  setCode(v) { try { localStorage.setItem(CODE_KEY, v); } catch {} },
+};
+
+const EXAMPLES = [
+  // [short chip label, full scenario]
+  ["RPM for Medicare patients", "Our 12-clinic primary care group wants to launch remote patient monitoring for hypertension and CHF patients on Medicare. Is it worth it?"],
+  ["Rural hospital closing L&D", "A rural critical access hospital is considering closing its labor & delivery unit and partnering with a regional system for OB transfers."],
+  ["AI prior-auth startup", "We're a startup building an AI tool that drafts prior authorization requests for orthopedic practices. Should we sell to practices or payers?"],
+  ["Hospital-at-home launch", "A health system wants to open a hospital-at-home program for COPD and cellulitis in a metro market. What could sink it?"],
+];
+
+const ESC = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ESC[c]);
+const initials = (name) => name.split(/\s+/).filter((w) => /^[A-Z]/i.test(w) && !/^(dr|mr|ms|mrs)\.?$/i.test(w)).slice(0, 2).map((w) => w[0].toUpperCase()).join("");
+const firstName = (name) => name.split(/\s+/).find((w) => !/^(dr|mr|ms|mrs|prof)\.?$/i.test(w)) ?? name;
+const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+
+/** Tiny, safe markdown: escapes first, then bold/italic/code/lists/paragraphs. */
+function md(src) {
+  const inline = (t) =>
+    esc(t)
+      .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+      .replace(/(^|[\s(])[*_](?!\s)(.+?)(?<!\s)[*_](?=[\s).,;:!?]|$)/g, "$1<em>$2</em>")
+      .replace(/`([^`]+)`/g, "<code>$1</code>");
+  const out = [];
+  let list = null;
+  const flush = () => { if (list) { out.push(`<${list.tag}>${list.items.map((i) => `<li>${inline(i)}</li>`).join("")}</${list.tag}>`); list = null; } };
+  for (const block of src.split(/\n{2,}/)) {
+    for (const line of block.split("\n")) {
+      const ul = line.match(/^\s*[-*•]\s+(.*)/);
+      const ol = line.match(/^\s*\d+[.)]\s+(.*)/);
+      if (ul || ol) {
+        const tag = ul ? "ul" : "ol";
+        if (!list || list.tag !== tag) { flush(); list = { tag, items: [] }; }
+        list.items.push((ul || ol)[1]);
+      } else if (line.trim()) {
+        flush();
+        const h = line.match(/^#{1,6}\s+(.*)/);
+        out.push(h ? `<p><strong>${inline(h[1])}</strong></p>` : `<p>${inline(line)}</p>`);
+      }
+    }
+    flush();
+  }
+  return out.join("");
+}
+
+// ------------------------------------------------------------ API
+async function api(path, body, { stream = false, signal } = {}) {
+  const res = await fetch(path, {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-access-code": store.code() },
+    body: JSON.stringify(body),
+    signal,
+  });
+  if (!res.ok) {
+    let msg = `Request failed (${res.status})`;
+    try { msg = (await res.json()).error ?? msg; } catch {}
+    if (res.status === 401) openSettings();
+    throw new Error(msg);
+  }
+  return stream ? res : res.json();
+}
+
+async function* ndjson(res) {
+  const reader = res.body.getReader();
+  const dec = new TextDecoder();
+  let buf = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buf += dec.decode(value, { stream: true });
+    let i;
+    while ((i = buf.indexOf("\n")) >= 0) {
+      const line = buf.slice(0, i).trim();
+      buf = buf.slice(i + 1);
+      if (line) yield JSON.parse(line);
+    }
+  }
+  if (buf.trim()) yield JSON.parse(buf);
+}
+
+// ------------------------------------------------------------ chrome
+function setChrome({ title = "Advisory Board", back = null, chat = false } = {}) {
+  $("#topTitle").textContent = title;
+  document.title = title === "Advisory Board" ? title : `${title} · Advisory Board`;
+  const b = $("#backBtn");
+  b.hidden = !back;
+  b.onclick = back ? () => (location.hash = back) : null;
+  document.body.classList.toggle("chat-mode", chat);
+}
+
+// ------------------------------------------------------------ views
+function viewHome() {
+  setChrome();
+  const recent = store.all();
+  app.innerHTML = `
+    <section class="stack">
+      <h1>Stress-test a healthcare idea in minutes.</h1>
+      <p class="muted">Describe a scenario or challenge. We'll seat a board of 3–4 advisors with different lenses, and you can question each of them, backed by official sources.</p>
+      <form class="card composer-card stack" id="scenarioForm">
+        <label for="scenario" class="small muted">Your scenario</label>
+        <textarea id="scenario" name="scenario" required minlength="15" maxlength="6000"
+          placeholder="e.g. Our ASC wants to add total joint replacements now that Medicare covers them outpatient. What are we missing?"></textarea>
+        <div class="chips" id="examples">${EXAMPLES.map(([label], i) => `<button type="button" class="chip" data-i="${i}">${esc(label)}</button>`).join("")}</div>
+        <div id="formError"></div>
+        <button class="btn block" id="buildBtn">Build my board</button>
+      </form>
+      ${recent.length ? `
+      <h2 style="margin-top:28px">Your boards</h2>
+      <ul class="recent">${recent.map((r) => `
+        <li><a href="#/b/${r.id}"><div class="card">
+          <div class="title">${esc(r.board.title)}</div>
+          <div class="small muted">${r.board.advisors.map((a) => esc(a.name)).join(" · ")}</div>
+          <div class="small muted">${new Date(r.createdAt).toLocaleDateString()}</div>
+        </div></a></li>`).join("")}</ul>` : ""}
+      <p class="disclaimer">Advisors are AI personas, not real people. Use them for brainstorming, not legal, medical or financial advice. Don't enter patient-identifiable information.</p>
+    </section>`;
+
+  const ta = $("#scenario");
+  $("#examples").onclick = (e) => {
+    const btn = e.target.closest("[data-i]");
+    if (btn) { ta.value = EXAMPLES[+btn.dataset.i][1]; ta.focus(); }
+  };
+  $("#scenarioForm").onsubmit = async (e) => {
+    e.preventDefault();
+    const scenario = ta.value.trim();
+    if (scenario.length < 15) { $("#formError").innerHTML = `<p class="error">Add a bit more detail (at least a sentence).</p>`; return; }
+    if (!navigator.onLine) { $("#formError").innerHTML = `<p class="error">You're offline. Connect to build a board.</p>`; return; }
+    viewBuilding();
+    try {
+      const board = await api("/api/board", { scenario });
+      const entry = { id: uid(), createdAt: Date.now(), scenario, board, chats: {} };
+      store.put(entry);
+      location.hash = `#/b/${entry.id}`;
+    } catch (err) {
+      viewHome();
+      $("#scenario").value = scenario;
+      $("#formError").innerHTML = `<p class="error">${esc(err.message)}</p>`;
+    }
+  };
+}
+
+function viewBuilding() {
+  setChrome({ title: "Seating your board…" });
+  const lines = ["Reading your scenario", "Choosing the perspectives that matter", "Briefing each advisor"];
+  app.innerHTML = `<div class="building"><div class="pulse"><i></i><i></i><i></i><i></i></div><p id="buildLine">${lines[0]}…</p><p class="small muted">This usually takes 10–30 seconds.</p></div>`;
+  let i = 0;
+  const t = setInterval(() => {
+    const el = $("#buildLine");
+    if (!el) return clearInterval(t);
+    el.textContent = lines[Math.min(++i, lines.length - 1)] + "…";
+  }, 4000);
+}
+
+function viewBoard(entry) {
+  const { board } = entry;
+  setChrome({ title: board.title, back: "#/" });
+  app.innerHTML = `
+    <section>
+      <h1>${esc(board.title)}</h1>
+      <p>${esc(board.scenario_summary)}</p>
+      <div class="risks" aria-label="Risks to pressure-test">${board.key_risks.map((r) => `<span>${esc(r)}</span>`).join("")}</div>
+      <div class="advisors">${board.advisors.map((a) => {
+        const n = (entry.chats[a.id] ?? []).filter((m) => m.role === "user").length;
+        return `
+        <article class="card advisor" style="--c:${esc(a.color)}">
+          <header>
+            <div class="avatar" aria-hidden="true">${esc(initials(a.name))}</div>
+            <div><h3>${esc(a.name)}</h3><div class="role">${esc(a.role)}</div></div>
+          </header>
+          <div><span class="tag">${esc(a.stance)}</span></div>
+          <p class="small muted" style="margin:0">${esc(a.why_on_panel)}</p>
+          <blockquote>${md(a.opening_take)}</blockquote>
+          <a class="btn ${n ? "ghost" : ""}" href="#/b/${entry.id}/${a.id}">${n ? `Continue with ${esc(firstName(a.name))} (${n})` : `Talk to ${esc(firstName(a.name))}`}</a>
+        </article>`;
+      }).join("")}</div>
+      <details class="card" style="margin-top:16px"><summary class="small muted">Your original scenario</summary><p style="white-space:pre-wrap">${esc(entry.scenario)}</p></details>
+      <div class="row" style="margin-top:16px">
+        <a class="btn ghost" href="#/">New scenario</a>
+        <button class="btn ghost danger" id="deleteBoard">Delete board</button>
+      </div>
+    </section>`;
+  $("#deleteBoard").onclick = () => {
+    if (!confirm("Delete this board and its chats from this device?")) return;
+    store.save(store.all().filter((b) => b.id !== entry.id));
+    location.hash = "#/";
+  };
+}
+
+let activeRequest = null;
+
+function viewChat(entry, advisor) {
+  setChrome({ title: advisor.name, back: `#/b/${entry.id}`, chat: true });
+  const history = (entry.chats[advisor.id] ??= []);
+  const avatar = (a, cls = "") => `<div class="avatar ${cls}" style="--c:${esc(a.color)}" aria-hidden="true">${esc(initials(a.name))}</div>`;
+
+  app.innerHTML = `
+    <nav class="switcher" aria-label="Advisors">${entry.board.advisors.map((a) => {
+      const n = (entry.chats[a.id] ?? []).filter((m) => m.role === "user").length;
+      return `<a href="#/b/${entry.id}/${a.id}" style="--c:${esc(a.color)}" ${a.id === advisor.id ? 'aria-current="page"' : ""}>${avatar(a, "sm")}<span>${esc(firstName(a.name))}</span>${n ? `<span class="count">${n}</span>` : ""}</a>`;
+    }).join("")}</nav>
+    <div class="thread" id="thread" aria-live="polite">
+      <div class="intro">${avatar(advisor)}<div><strong>${esc(advisor.name)}</strong> <span class="tag">${esc(advisor.stance)}</span><div class="small muted">${esc(advisor.role)}</div></div></div>
+      <div class="msg assistant"><div class="body">${md(advisor.opening_take)}</div></div>
+    </div>
+    <div class="suggestions" id="suggestions"></div>
+    <form class="chat-input" id="chatForm">
+      <textarea id="chatText" rows="1" placeholder="Ask ${esc(firstName(advisor.name))} anything…" aria-label="Message"></textarea>
+      <button class="btn send" id="sendBtn" aria-label="Send">
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 12l16-8-6 16-2.5-6.5z" fill="currentColor"/></svg>
+      </button>
+    </form>`;
+
+  const thread = $("#thread");
+  const ta = $("#chatText");
+  const sendBtn = $("#sendBtn");
+
+  const renderSources = (items) =>
+    items?.length
+      ? `<details class="sources"><summary>Sources (${items.length})</summary><ol>${items.map((s) => `<li><a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.title)}</a><br><span class="src">${esc(s.source)}${s.detail ? " · " + esc(s.detail) : ""}</span></li>`).join("")}</ol></details>`
+      : "";
+
+  const addMsg = (m) => {
+    const el = document.createElement("div");
+    el.className = `msg ${m.role}`;
+    if (m.role === "user") el.textContent = m.content;
+    else el.innerHTML = `${avatar(advisor, "sm")}<div class="body">${md(m.content)}${renderSources(m.sources)}</div>`;
+    thread.append(el);
+    return el;
+  };
+  history.forEach(addMsg);
+
+  const showSuggestions = () => {
+    const box = $("#suggestions");
+    box.innerHTML = history.length ? "" : advisor.suggested_questions.map((q) => `<button class="chip" type="button">${esc(q)}</button>`).join("");
+    box.onclick = (e) => { const c = e.target.closest(".chip"); if (c) { ta.value = c.textContent; send(); } };
+  };
+  showSuggestions();
+
+  const autosize = () => { ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight, window.innerHeight * 0.4) + "px"; };
+  ta.addEventListener("input", autosize);
+  ta.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing && matchMedia("(hover: hover)").matches) { e.preventDefault(); send(); }
+  });
+  $("#chatForm").onsubmit = (e) => { e.preventDefault(); send(); };
+  requestAnimationFrame(() => window.scrollTo({ top: document.body.scrollHeight }));
+
+  async function send() {
+    const text = ta.value.trim();
+    if (!text || activeRequest) return;
+    if (!navigator.onLine) { alert("You're offline. Connect to keep chatting."); return; }
+    ta.value = ""; autosize();
+    $("#suggestions").innerHTML = "";
+    const userMsg = { role: "user", content: text };
+    history.push(userMsg);
+    addMsg(userMsg);
+    persist();
+
+    const el = document.createElement("div");
+    el.className = "msg assistant";
+    el.innerHTML = `${avatar(advisor, "sm")}<div class="body"><div class="status"><span class="pulse"><i></i><i></i><i></i></span><span class="label">Thinking…</span></div><div class="text"></div></div>`;
+    thread.append(el);
+    el.scrollIntoView({ block: "end", behavior: "smooth" });
+    const body = $(".body", el), textEl = $(".text", el), statusEl = $(".status", el);
+    let answer = "", sources = [];
+    const ctrl = new AbortController();
+    activeRequest = ctrl;
+    sendBtn.disabled = true;
+
+    try {
+      const res = await api("/api/chat", {
+        board: entry.board,
+        advisorId: advisor.id,
+        messages: history.map(({ role, content }) => ({ role, content })),
+      }, { stream: true, signal: ctrl.signal });
+      for await (const ev of ndjson(res)) {
+        if (ev.type === "text") { answer += ev.text; textEl.innerHTML = md(answer); statusEl.hidden = true; }
+        else if (ev.type === "break") { answer = answer.trimEnd() + "\n\n"; }
+        else if (ev.type === "status") { statusEl.hidden = false; $(".label", statusEl).textContent = ev.label; }
+        else if (ev.type === "sources") sources = ev.items;
+        else if (ev.type === "error") throw new Error(ev.error);
+        const nearBottom = window.innerHeight + window.scrollY > document.body.scrollHeight - 160;
+        if (nearBottom) window.scrollTo({ top: document.body.scrollHeight });
+      }
+      if (!answer.trim()) throw new Error("No answer came back. Please try again.");
+      const m = { role: "assistant", content: answer.trim(), sources };
+      history.push(m);
+      body.innerHTML = md(m.content) + renderSources(sources);
+      persist();
+    } catch (err) {
+      // Drop the unanswered question so the history keeps alternating, and give it back for a retry.
+      history.pop();
+      persist();
+      el.remove();
+      thread.lastElementChild?.remove();
+      ta.value = text; autosize();
+      if (err.name !== "AbortError") {
+        const e = document.createElement("p");
+        e.className = "error";
+        e.textContent = err.message;
+        thread.append(e);
+        setTimeout(() => e.remove(), 8000);
+      }
+      showSuggestions();
+    } finally {
+      activeRequest = null;
+      sendBtn.disabled = false;
+    }
+  }
+
+  function persist() {
+    const fresh = store.get(entry.id) ?? entry;
+    fresh.chats[advisor.id] = history;
+    store.put(fresh);
+  }
+}
+
+function viewMissing() {
+  setChrome({ back: "#/" });
+  app.innerHTML = `<div class="card stack"><h2>Board not found</h2><p class="muted">Boards are saved on the device where you made them.</p><a class="btn" href="#/">Start a new board</a></div>`;
+}
+
+// ------------------------------------------------------------ router
+function route() {
+  if (activeRequest) { activeRequest.abort(); activeRequest = null; }
+  const [, kind, id, advisorId] = location.hash.replace(/^#\/?/, "#/").split("/");
+  if (kind === "b" && id) {
+    const entry = store.get(id);
+    if (!entry) return viewMissing();
+    const adv = advisorId && entry.board.advisors.find((a) => a.id === advisorId);
+    if (advisorId && !adv) return viewMissing();
+    adv ? viewChat(entry, adv) : viewBoard(entry);
+  } else viewHome();
+  if (!(kind === "b" && advisorId)) window.scrollTo(0, 0);
+  app.focus({ preventScroll: true });
+}
+window.addEventListener("hashchange", route);
+route();
+
+// ------------------------------------------------------------ settings, offline, install
+const dlg = $("#settings");
+function openSettings() {
+  $("#accessCode").value = store.code();
+  const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  $("#installHint").textContent = standalone
+    ? "Installed as an app."
+    : ios
+      ? "To install: tap Share, then “Add to Home Screen”."
+      : "To install: use your browser's “Install app” or “Add to Home screen” option.";
+  dlg.showModal();
+}
+$("#settingsBtn").onclick = openSettings;
+$("#saveSettings").onclick = () => store.setCode($("#accessCode").value.trim());
+$("#clearData").onclick = () => {
+  if (!confirm("Delete every board and chat saved on this device?")) return;
+  store.save([]);
+  dlg.close();
+  location.hash = "#/";
+  route();
+};
+
+const syncOnline = () => ($("#offlineBanner").hidden = navigator.onLine);
+addEventListener("online", syncOnline);
+addEventListener("offline", syncOnline);
+syncOnline();
+
+if ("serviceWorker" in navigator) {
+  addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch((e) => console.warn("SW", e)));
+}

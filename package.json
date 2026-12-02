@@ -1,0 +1,20 @@
+{
+  "name": "advisory-board",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Mobile-first PWA that builds an on-demand panel of AI healthcare advisors to stress-test a business scenario.",
+  "scripts": {
+    "dev": "netlify dev",
+    "typecheck": "tsc --noEmit",
+    "icons": "python3 scripts/make-icons.py"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.16.0"
+  },
+  "devDependencies": {
+    "@netlify/functions": "^6.1.2",
+    "@types/node": "^24.0.0",
+    "typescript": "^5.9.0"
+  }
+}
