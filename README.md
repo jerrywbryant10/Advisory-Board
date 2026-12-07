@@ -4,6 +4,8 @@ A mobile-first progressive web app (PWA) for stress-testing healthcare business 
 
 You can install it to the home screen on a phone, tablet or computer. Saved boards and chats stay readable offline.
 
+**Share a board to another device:** on a board, tap **Share board**. The board (and your chats, if they fit) is compressed into the link itself, after the `#`, which browsers never send to a server. Nothing is uploaded or stored online. Opening the link saves a copy on that device. Anyone with the link can read what's in it, so don't share anything confidential.
+
 > The advisors are AI personas, not real people. Use them to brainstorm, not for legal, medical, financial or regulatory advice. Don't enter patient-identifiable information (PHI).
 
 ## How it works
@@ -22,7 +24,7 @@ Evidence tools (netlify/lib/evidence.mts): free, official, no API key needed
 
 | Path | What it is |
 |---|---|
-| `public/` | The PWA: `index.html`, `app.js` (no build step), `styles.css`, `sw.js`, `manifest.webmanifest`, `icons/` |
+| `public/` | The PWA: `index.html`, `app.js` (no build step), `boardroom.js` (the illustrated room), `share.js` (share links), `styles.css`, `sw.js`, `manifest.webmanifest`, `icons/` |
 | `netlify/functions/board.mts` | Builds the board. Uses JSON-schema structured output so the panel always parses. |
 | `netlify/functions/chat.mts` | One advisor's reply, streamed as NDJSON. Runs up to 3 rounds of lookups, then answers within Netlify's 60-second streaming limit. |
 | `netlify/lib/evidence.mts` | The data-source tools and the list of allowed official domains. |
@@ -77,5 +79,5 @@ Put `ANTHROPIC_API_KEY` in a local `.env` file. It's gitignored. Run `npm run ty
 
 - A "board synthesis" view that summarizes where advisors agree and disagree, and lists the top 3 open risks.
 - Let one advisor respond to another's argument ("What would Maya say to that?").
-- Export a board and its chats to PDF or share link.
+- Export a board and its chats to PDF.
 - Accounts and sync across devices (Netlify Identity + Blobs), so a board started on a phone continues on a laptop.

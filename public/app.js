@@ -1,5 +1,6 @@
 // Advisory Board — client. No build step: plain ES modules.
 import { boardroom, character } from "./boardroom.js";
+import { shareUrl, readShare } from "./share.js";
 
 // LAT brand pieces: the "network" line art from the LAT deck, and the footer.
 const NET = `<svg class="net" viewBox="0 0 320 180" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
@@ -228,12 +229,28 @@ function viewBoard(entry) {
           <button class="btn">Back to the table</button>
         </form>
       </dialog>
+      <dialog id="shareDlg" aria-labelledby="shareTitle">
+        <form method="dialog" class="sheet">
+          <h2 id="shareTitle" tabindex="-1" autofocus>Share this board</h2>
+          <p class="small muted" style="margin:0">Open the link on your phone, tablet or another computer to get a copy of this board there. The board travels inside the link itself. Nothing is uploaded or stored online.</p>
+          <label class="check" id="shareChatsRow"><input type="checkbox" id="shareChats" checked> Include my chats</label>
+          <p class="small" id="shareNote" hidden></p>
+          <p class="small warn">Anyone with the link can read the board and any chats you include, and a link can't be taken back. Don't share anything confidential or patient-identifiable.</p>
+          <input class="share-field" id="shareField" readonly aria-label="Share link" hidden>
+          <div class="row">
+            <button class="btn ghost" value="close">Close</button>
+            <button type="button" class="btn" id="shareGo" disabled>Preparing…</button>
+          </div>
+        </form>
+      </dialog>
       <div class="row" style="margin-top:16px">
+        <button class="btn" id="shareBoard" type="button">Share board</button>
         <a class="btn ghost" href="#/">New scenario</a>
         <button class="btn ghost danger" id="deleteBoard">Delete board</button>
       </div>
     </section>`;
   $("#chairSeat").onclick = () => $("#agenda").showModal();
+  wireShare(entry);
   $("#deleteBoard").onclick = () => {
     if (!confirm("Delete this board and its chats from this device?")) return;
     store.save(store.all().filter((b) => b.id !== entry.id));
@@ -374,10 +391,75 @@ function viewMissing() {
   app.innerHTML = `<div class="card stack"><h2>Board not found</h2><p class="muted">Boards are saved on the device where you made them.</p><a class="btn" href="#/">Start a new board</a></div>`;
 }
 
+// ------------------------------------------------------------ sharing
+function toast(text) {
+  const t = document.createElement("div");
+  t.className = "toast"; t.setAttribute("role", "status"); t.textContent = text;
+  document.body.append(t);
+  setTimeout(() => t.remove(), 3200);
+}
+
+function wireShare(entry) {
+  const dlg = $("#shareDlg"), go = $("#shareGo"), chats = $("#shareChats"), note = $("#shareNote"), field = $("#shareField");
+  const hasChats = Object.values(entry.chats ?? {}).some((c) => c.length);
+  $("#shareChatsRow").hidden = !hasChats;
+  let link = null;
+  // Build the link before the tap: iOS only allows share/copy straight from a tap, not after an await.
+  async function prepare() {
+    link = null; go.disabled = true; go.textContent = "Preparing…"; field.hidden = true;
+    const r = await shareUrl(entry, { withChats: hasChats && chats.checked });
+    link = r.url;
+    note.hidden = !r.droppedChats;
+    note.textContent = r.droppedChats ? "The chats are too long to fit in a link, so this link shares the board only." : "";
+    go.disabled = false;
+    go.textContent = navigator.share ? "Share link…" : "Copy link";
+  }
+  chats.onchange = prepare;
+  $("#shareBoard").onclick = () => { dlg.showModal(); prepare(); };
+  go.onclick = async () => {
+    if (!link) return;
+    try {
+      if (navigator.share) { await navigator.share({ title: `Advisory Board: ${entry.board.title}`, url: link }); return; }
+      await navigator.clipboard.writeText(link);
+      dlg.close(); toast("Link copied. Paste it anywhere to open this board.");
+    } catch (e) {
+      if (e?.name === "AbortError") return; // user closed the share sheet
+      field.hidden = false; field.value = link; field.focus(); field.select();
+      note.hidden = false; note.textContent = "Copy this link:";
+    }
+  };
+}
+
+/** #/s/<payload>: save a shared board to this device, then open it. */
+async function viewImport(payload) {
+  setChrome({ back: "#/" });
+  app.innerHTML = `<div class="card stack"><h2>Opening shared board…</h2></div>`;
+  let shared;
+  try { shared = await readShare(payload); }
+  catch (e) {
+    app.innerHTML = `<div class="card stack"><h2>Can't open this link</h2><p class="muted">${esc(e.message)} Ask for the link again, and make sure it was copied in full.</p><a class="btn" href="#/">Go to my boards</a></div>`;
+    return;
+  }
+  const mine = shared.id && store.get(shared.id);
+  let entry;
+  if (mine) {
+    // Same board already here: keep it, but take any advisor's chat that's longer in the link.
+    for (const [aid, msgs] of Object.entries(shared.chats)) if (msgs.length > (mine.chats[aid]?.length ?? 0)) mine.chats[aid] = msgs;
+    entry = mine;
+  } else {
+    entry = { ...shared, id: shared.id ?? uid() };
+  }
+  store.put(entry);
+  history.replaceState(null, "", `#/b/${entry.id}`); // drop the long link from history
+  route();
+  toast(mine ? "Board updated on this device." : "Board saved to this device.");
+}
+
 // ------------------------------------------------------------ router
 function route() {
   if (activeRequest) { activeRequest.abort(); activeRequest = null; }
   const [, kind, id, advisorId] = location.hash.replace(/^#\/?/, "#/").split("/");
+  if (kind === "s" && id) return void viewImport(id);
   if (kind === "b" && id) {
     const entry = store.get(id);
     if (!entry) return viewMissing();
