@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" role="img" aria-label="LAT Consulting Group">
+  <defs>
+    <linearGradient id="lt" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7fe0d3"/><stop offset="1" stop-color="#2a9d92"/></linearGradient>
+    <linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ead39a"/><stop offset="1" stop-color="#a8874a"/></linearGradient>
+  </defs>
+  <path d="M3 3h11v83H3z" fill="url(#lt)"/>
+  <path d="M47 3h50l-5 10H60L25 88H10z" fill="url(#lt)"/>
+  <path d="M64 27L95 97H14l4-8h64L64 48z" fill="url(#lg)"/>
+  <path d="M64 27l-6 13-21 49h9l18-41z" fill="url(#lg)" opacity=".9"/>
+  <path d="M57 58l-9 25h8l5-13z" fill="url(#lt)"/>
+</svg>

@@ -1,7 +1,15 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="112" fill="#0f766e"/>
-  <path d="M136 132h240a40 40 0 0 1 40 40v128a40 40 0 0 1-40 40H236l-72 56v-56h-28a40 40 0 0 1-40-40V172a40 40 0 0 1 40-40z" fill="#fff"/>
-  <circle cx="186" cy="236" r="24" fill="#0f766e"/>
-  <circle cx="256" cy="236" r="24" fill="#14b8a6"/>
-  <circle cx="326" cy="236" r="24" fill="#0f766e"/>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0b2a4a"/><stop offset="1" stop-color="#05112b"/></linearGradient>
+    <linearGradient id="lt" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7fe0d3"/><stop offset="1" stop-color="#2a9d92"/></linearGradient>
+    <linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ead39a"/><stop offset="1" stop-color="#a8874a"/></linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <g transform="translate(96 92) scale(3.2)">
+    <path d="M3 3h11v83H3z" fill="url(#lt)"/>
+    <path d="M47 3h50l-5 10H60L25 88H10z" fill="url(#lt)"/>
+    <path d="M64 27L95 97H14l4-8h64L64 48z" fill="url(#lg)"/>
+    <path d="M64 27l-6 13-21 49h9l18-41z" fill="url(#lg)" opacity=".9"/>
+    <path d="M57 58l-9 25h8l5-13z" fill="url(#lt)"/>
+  </g>
 </svg>

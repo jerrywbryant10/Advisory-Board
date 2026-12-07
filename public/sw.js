@@ -1,5 +1,5 @@
 // Service worker: app shell offline, never caches API calls.
-const VERSION = "ab-v2";
+const VERSION = "ab-v3";
 const SHELL = [
   "/",
   "/index.html",
@@ -8,6 +8,7 @@ const SHELL = [
   "/styles.css",
   "/manifest.webmanifest",
   "/icons/icon.svg",
+  "/icons/lat-mark.svg",
   "/icons/icon-192.png",
   "/icons/icon-512.png",
   "/icons/apple-touch-icon.png",

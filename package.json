@@ -7,7 +7,7 @@
   "scripts": {
     "dev": "netlify dev",
     "typecheck": "tsc --noEmit",
-    "icons": "python3 scripts/make-icons.py",
+    "icons": "node scripts/make-icons.cjs",
     "mock": "node scripts/mock-server.mjs",
     "test:evidence": "node --experimental-strip-types --no-warnings scripts/test-evidence.mts",
     "test:ui": "node scripts/smoke-ui.cjs .smoke"

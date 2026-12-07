@@ -1,6 +1,16 @@
 // Advisory Board — client. No build step: plain ES modules.
 import { boardroom, character } from "./boardroom.js";
 
+// LAT brand pieces: the "network" line art from the LAT deck, and the footer.
+const NET = `<svg class="net" viewBox="0 0 320 180" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+  <g stroke="#56cbbd" stroke-width=".6" opacity=".55" fill="none">
+    <path d="M0 40L60 18L120 52L190 20L250 46L320 12M60 18L80 90L120 52M190 20L220 100L250 46M80 90L150 130L220 100L290 150M0 120L80 90M290 150L320 96L250 46"/>
+  </g>
+  <g fill="#c8a860">${[[60,18],[120,52],[190,20],[250,46],[80,90],[220,100],[150,130],[290,150],[320,96]].map(([x,y])=>`<circle cx="${x}" cy="${y}" r="1.8"/>`).join("")}</g>
+</svg>`;
+const FOOTER = `<footer class="brand-footer"><img src="/icons/lat-mark.svg" alt="">
+  <span>A <strong>Leadership Action Team Consulting Group</strong> tool. Veteran-owned.</span></footer>`;
+
 const $ = (sel, el = document) => el.querySelector(sel);
 const app = $("#app");
 
@@ -118,8 +128,12 @@ function viewHome() {
   const recent = store.all();
   app.innerHTML = `
     <section class="stack">
-      <h1>Stress-test a healthcare idea in minutes.</h1>
-      <p class="muted">Describe a scenario or challenge. We'll seat a board of 3–4 advisors with different lenses, and you can question each of them, backed by official sources.</p>
+      <div class="hero">
+        ${NET}
+        <p class="eyebrow">Your leadership action team, on demand</p>
+        <h1>Stress-test a healthcare idea, <em>together.</em></h1>
+        <p>Describe a scenario or challenge. We'll seat a board of 3–4 advisors with different lenses. Question each one, backed by official sources.</p>
+      </div>
       <form class="card composer-card stack" id="scenarioForm">
         <label for="scenario" class="small muted">Your scenario</label>
         <textarea id="scenario" name="scenario" required minlength="15" maxlength="6000"
@@ -137,6 +151,7 @@ function viewHome() {
           <div class="small muted">${new Date(r.createdAt).toLocaleDateString()}</div>
         </div></a></li>`).join("")}</ul>` : ""}
       <p class="disclaimer">Advisors are AI personas, not real people. Use them for brainstorming, not legal, medical or financial advice. Don't enter patient-identifiable information.</p>
+      ${FOOTER}
     </section>`;
 
   const ta = $("#scenario");
@@ -181,7 +196,7 @@ function viewBoard(entry) {
   const chatCounts = Object.fromEntries(board.advisors.map((a) => [a.id, (entry.chats[a.id] ?? []).filter((m) => m.role === "user").length]));
   app.innerHTML = `
     <section>
-      <h1>${esc(board.title)}</h1>
+      <h1 class="board-title">${esc(board.title)}</h1>
       ${boardroom(entry, { chatCounts })}
       <p class="room-hint small muted">Tap a board member to talk. Tap the Chair for the agenda.</p>
       <p>${esc(board.scenario_summary)}</p>

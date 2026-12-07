@@ -1,14 +1,14 @@
 {
   "name": "Advisory Board",
   "short_name": "Advisory Board",
-  "description": "Drop in a healthcare business scenario and get an on-demand panel of advisors to stress-test it.",
+  "description": "Drop in a healthcare business scenario and get an on-demand panel of advisors to stress-test it. From LAT Consulting Group.",
   "id": "/",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#f6f7f5",
-  "theme_color": "#0f766e",
+  "background_color": "#05112b",
+  "theme_color": "#071c39",
   "categories": ["business", "medical", "productivity"],
   "icons": [
     { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },

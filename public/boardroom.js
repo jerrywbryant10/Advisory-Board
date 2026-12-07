@@ -154,11 +154,18 @@ export function boardroom(entry, { chatCounts = {} } = {}) {
     <path d="M258 14v46M226 37h64" stroke="var(--room-trim)" stroke-width="3"/>
     <circle cx="242" cy="30" r="6" fill="#fff" opacity=".85"/><circle cx="250" cy="30" r="5" fill="#fff" opacity=".85"/>
     <rect x="12" y="10" width="146" height="54" rx="4" fill="#fbfdff" stroke="#9aa4ad" stroke-width="3"/>
-    <text x="85" y="27" text-anchor="middle" font-size="8.5" font-weight="700" fill="#0f766e" letter-spacing="1.5">TODAY'S AGENDA</text>
+    <text x="85" y="27" text-anchor="middle" font-size="8.5" font-weight="700" fill="#157a72" letter-spacing="1.5">TODAY'S AGENDA</text>
     <text x="85" y="44" text-anchor="middle" font-size="11" font-weight="700" fill="#1f2328"${fit}>${esc(title)}</text>
     <path d="M30 54h28M66 54h22M96 54h44" stroke="#ef4444" stroke-width="2" stroke-linecap="round" opacity=".55"/>
-    <circle cx="316" cy="34" r="17" fill="#fff" stroke="var(--room-trim)" stroke-width="4"/>
-    <path d="M316 34v-10M316 34l7 4" stroke="#1f2328" stroke-width="2.2" stroke-linecap="round"/>
+    <rect x="298" y="12" width="46" height="46" rx="5" fill="#05112b" stroke="var(--room-trim)" stroke-width="3"/>
+    <svg x="306" y="17" width="30" height="30" viewBox="0 0 100 100">
+      <defs><linearGradient id="latT" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7fe0d3"/><stop offset="1" stop-color="#2a9d92"/></linearGradient>
+      <linearGradient id="latG" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ead39a"/><stop offset="1" stop-color="#a8874a"/></linearGradient></defs>
+      <path d="M3 3h11v83H3z" fill="url(#latT)"/><path d="M47 3h50l-5 10H60L25 88H10z" fill="url(#latT)"/>
+      <path d="M64 27L95 97H14l4-8h64L64 48z" fill="url(#latG)"/><path d="M64 27l-6 13-21 49h9l18-41z" fill="url(#latG)" opacity=".9"/>
+      <path d="M57 58l-9 25h8l5-13z" fill="url(#latT)"/>
+    </svg>
+    <text x="321" y="54" text-anchor="middle" font-size="4.6" font-weight="700" fill="#c8a860" letter-spacing=".6">LAT</text>
     <ellipse cx="180" cy="262" rx="140" ry="178" fill="var(--rug)" opacity=".55"/>
     <rect x="114" y="132" width="132" height="264" rx="26" fill="var(--wood-edge)"/>
     <rect x="114" y="124" width="132" height="264" rx="26" fill="var(--wood)"/>
@@ -187,7 +194,7 @@ export function boardroom(entry, { chatCounts = {} } = {}) {
   const chairPerson = { name: `Chair of ${board.title}`, role: "Board chair", stance: "pragmatist", color: "#1f2a44" };
   return `<div class="boardroom">
     ${svg}
-    <button class="seat seat-head" id="chairSeat" type="button" style="left:50%;top:${pct(96, H)};--c:#b45309;--d:0s" aria-label="The Chair: open today's agenda">
+    <button class="seat seat-head" id="chairSeat" type="button" style="left:50%;top:${pct(96, H)};--c:#b08d4c;--d:0s" aria-label="The Chair: open today's agenda">
       ${character(chairPerson, { chair: true })}
       <span class="nameplate"><strong>The Chair</strong><span>agenda</span></span>
     </button>
