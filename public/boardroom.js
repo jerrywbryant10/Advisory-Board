@@ -157,6 +157,8 @@ function seats(n) {
 
 const W = 360, H = 460;
 const pct = (v, of) => `${((v / of) * 100).toFixed(2)}%`;
+const fx = (x) => pct(x, W);              // floor x → % of floor width
+const fy = (y) => pct(y - 80, H - 80);    // floor y → % of floor depth
 
 /** Props on the table in front of a seat: papers, a mug, sometimes a laptop. */
 function props(seat, i, color) {
@@ -177,61 +179,79 @@ export function boardroom(entry, { chatCounts = {} } = {}) {
   const advisors = board.advisors;
   const layout = seats(advisors.length);
   const title = board.title.length > 34 ? board.title.slice(0, 33) + "…" : board.title;
-  const fit = title.length > 22 ? ` textLength="128" lengthAdjust="spacingAndGlyphs"` : "";
+  const fit = title.length > 20 ? ` textLength="118" lengthAdjust="spacingAndGlyphs"` : "";
 
-  const svg = `<svg class="room-art" viewBox="0 0 ${W} ${H}" role="img" aria-label="Boardroom with ${advisors.length} advisors seated around a table, the Chair at the head">
-    <defs>
-      <pattern id="tiles" width="40" height="40" patternUnits="userSpaceOnUse">
-        <rect width="40" height="40" fill="var(--room-floor)"/><path d="M0 0h20v20H0zM20 20h20v20H20z" fill="var(--room-floor-2)"/>
-      </pattern>
-      <linearGradient id="sheen" x1="0" y1="0" x2="1" y2="1">
-        <stop offset="0" stop-color="#fff" stop-opacity=".22"/><stop offset=".35" stop-color="#fff" stop-opacity=".04"/>
-        <stop offset=".7" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".2"/>
-      </linearGradient>
-      <filter id="room-soft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="5"/></filter>
-      <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7cc4f4"/><stop offset="1" stop-color="#cdebff"/></linearGradient>
-    </defs>
-    <rect width="${W}" height="${H}" fill="url(#tiles)"/>
-    <rect width="${W}" height="78" fill="var(--room-wall)"/>
-    <rect y="74" width="${W}" height="6" fill="var(--room-trim)"/>
-    <rect x="226" y="14" width="64" height="46" rx="4" fill="url(#sky)" stroke="var(--room-trim)" stroke-width="4"/>
-    <path d="M258 14v46M226 37h64" stroke="var(--room-trim)" stroke-width="3"/>
-    <circle cx="242" cy="30" r="6" fill="#fff" opacity=".85"/><circle cx="250" cy="30" r="5" fill="#fff" opacity=".85"/>
-    <rect x="12" y="10" width="146" height="54" rx="4" fill="#fbfdff" stroke="#9aa4ad" stroke-width="3"/>
-    <text x="85" y="27" text-anchor="middle" font-size="8.5" font-weight="700" fill="#157a72" letter-spacing="1.5">TODAY'S AGENDA</text>
-    <text x="85" y="44" text-anchor="middle" font-size="11" font-weight="700" fill="#1f2328"${fit}>${esc(title)}</text>
-    <path d="M30 54h28M66 54h22M96 54h44" stroke="#ef4444" stroke-width="2" stroke-linecap="round" opacity=".55"/>
-    <rect x="298" y="12" width="46" height="46" rx="5" fill="#05112b" stroke="var(--room-trim)" stroke-width="3"/>
-    <svg x="306" y="17" width="30" height="30" viewBox="0 0 100 100">
+  const latMark = `<svg x="306" y="17" width="30" height="30" viewBox="0 0 100 100">
       <defs><linearGradient id="latT" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7fe0d3"/><stop offset="1" stop-color="#2a9d92"/></linearGradient>
       <linearGradient id="latG" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ead39a"/><stop offset="1" stop-color="#a8874a"/></linearGradient></defs>
       <path d="M3 3h11v83H3z" fill="url(#latT)"/><path d="M47 3h50l-5 10H60L25 88H10z" fill="url(#latT)"/>
       <path d="M64 27L95 97H14l4-8h64L64 48z" fill="url(#latG)"/><path d="M64 27l-6 13-21 49h9l18-41z" fill="url(#latG)" opacity=".9"/>
       <path d="M57 58l-9 25h8l5-13z" fill="url(#latT)"/>
-    </svg>
+    </svg>`;
+
+  // Back wall: stands upright at the far edge of the floor.
+  const wall = `<svg class="room-wall" viewBox="0 -34 ${W} 114" preserveAspectRatio="none" aria-hidden="true">
+    <defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7cc4f4"/><stop offset="1" stop-color="#cdebff"/></linearGradient>
+      <linearGradient id="wallshade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity=".25"/><stop offset=".6" stop-color="#000" stop-opacity="0"/></linearGradient></defs>
+    <rect y="-34" width="${W}" height="114" fill="var(--room-wall)"/><rect y="-34" width="${W}" height="114" fill="url(#wallshade)"/>
+    <rect y="72" width="${W}" height="8" fill="var(--room-trim)"/><rect y="78" width="${W}" height="2" fill="#000" opacity=".25"/>
+    <rect x="226" y="10" width="64" height="50" rx="4" fill="url(#sky)" stroke="var(--room-trim)" stroke-width="4"/>
+    <path d="M258 10v50M226 35h64" stroke="var(--room-trim)" stroke-width="3"/>
+    <circle cx="242" cy="27" r="6" fill="#fff" opacity=".85"/><circle cx="250" cy="27" r="5" fill="#fff" opacity=".85"/>
+    <rect x="4" y="4" width="132" height="60" rx="4" fill="#fbfdff" stroke="#9aa4ad" stroke-width="3"/>
+    <text x="70" y="22" text-anchor="middle" font-size="8.5" font-weight="700" fill="#157a72" letter-spacing="1.5">TODAY'S AGENDA</text>
+    <text x="70" y="41" text-anchor="middle" font-size="10.5" font-weight="700" fill="#1f2328"${fit}>${esc(title)}</text>
+    <path d="M20 53h26M54 53h20M82 53h38" stroke="#ef4444" stroke-width="2" stroke-linecap="round" opacity=".55"/>
+    <rect x="298" y="12" width="46" height="46" rx="5" fill="#05112b" stroke="var(--room-trim)" stroke-width="3"/>
+    ${latMark}
     <text x="321" y="54" text-anchor="middle" font-size="4.6" font-weight="700" fill="#c8a860" letter-spacing=".6">LAT</text>
-    <ellipse cx="180" cy="262" rx="140" ry="178" fill="var(--rug)" opacity=".55"/>
-    <rect x="108" y="138" width="144" height="268" rx="30" fill="#000" opacity=".22" filter="url(#room-soft)"/>
-    <rect x="114" y="134" width="132" height="264" rx="26" fill="var(--wood-edge)"/>
-    <rect x="114" y="124" width="132" height="264" rx="26" fill="var(--wood)"/>
-    <rect x="114" y="124" width="132" height="264" rx="26" fill="url(#sheen)"/>
-    <rect x="124" y="134" width="112" height="244" rx="20" fill="none" stroke="var(--wood-edge)" stroke-width="1.5" opacity=".35"/>
-    <rect x="160" y="142" width="40" height="26" rx="3" fill="#334155"/><rect x="163" y="145" width="34" height="19" rx="2" fill="#93c5fd"/>
+  </svg>`;
+
+  // Floor plane (tilted back): tiles, rug, the table's shadow.
+  const floor = `<svg class="room-floor" viewBox="0 80 ${W} ${H - 80}" preserveAspectRatio="none" aria-hidden="true">
+    <defs>
+      <pattern id="tiles" width="40" height="40" patternUnits="userSpaceOnUse">
+        <rect width="40" height="40" fill="var(--room-floor)"/><path d="M0 0h20v20H0zM20 20h20v20H20z" fill="var(--room-floor-2)"/>
+      </pattern>
+      <filter id="room-soft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="6"/></filter>
+    </defs>
+    <rect y="80" width="${W}" height="${H - 80}" fill="url(#tiles)"/>
+    <ellipse cx="180" cy="262" rx="150" ry="182" fill="var(--rug)" opacity=".55"/>
+    <rect x="110" y="128" width="140" height="270" rx="28" fill="#000" opacity=".3" filter="url(#room-soft)"/>
+  </svg>`;
+
+  // Tabletop (raised off the floor) with everything on it.
+  const top = `<svg class="table-top" viewBox="114 124 132 264" preserveAspectRatio="none" aria-hidden="true">
+    <defs><linearGradient id="sheen" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fff" stop-opacity=".22"/><stop offset=".35" stop-color="#fff" stop-opacity=".04"/>
+      <stop offset=".7" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".2"/>
+    </linearGradient></defs>
+    <rect x="114" y="124" width="132" height="264" rx="22" fill="var(--wood)"/>
+    <rect x="114" y="124" width="132" height="264" rx="22" fill="url(#sheen)"/>
+    <rect x="124" y="134" width="112" height="244" rx="16" fill="none" stroke="var(--wood-edge)" stroke-width="1.5" opacity=".35"/>
+    <rect x="160" y="140" width="40" height="26" rx="3" fill="#334155"/><rect x="163" y="143" width="34" height="19" rx="2" fill="#93c5fd"/>
     <rect x="198" y="150" width="20" height="5" rx="2.5" fill="#78350f" transform="rotate(-25 208 152)"/>
     <rect x="212" y="144" width="7" height="12" rx="2" fill="#92400e" transform="rotate(-25 208 152)"/>
-    <circle cx="180" cy="262" r="15" fill="#e2e8f0" opacity=".9"/><rect x="175" y="244" width="10" height="20" rx="3" fill="#bfdbfe" opacity=".9"/>
-    <circle cx="180" cy="236" r="7" fill="#22c55e"/><circle cx="174" cy="240" r="5" fill="#16a34a"/><circle cx="186" cy="240" r="5" fill="#16a34a"/>
+    <circle cx="180" cy="262" r="15" fill="#e2e8f0" opacity=".9"/>
     ${layout.map((s, i) => props(s, i, advisors[i].color)).join("")}
     <rect x="166" y="352" width="28" height="22" rx="2" fill="#fff"/><path d="M171 359h18M171 364h14" stroke="#cbd5e1" stroke-width="1.6"/>
-    <ellipse cx="336" cy="450" rx="16" ry="5" fill="#000" opacity=".2"/>
-    <rect x="322" y="426" width="24" height="22" rx="4" fill="#b45309"/><rect x="322" y="426" width="24" height="22" rx="4" fill="url(#sheen)"/>
-    <circle cx="334" cy="420" r="15" fill="#15803d"/><circle cx="324" cy="410" r="10" fill="#22c55e"/><circle cx="342" cy="406" r="9" fill="#16a34a"/>
-    <circle cx="334" cy="420" r="15" fill="url(#sheen)"/><circle cx="324" cy="410" r="10" fill="url(#sheen)"/><circle cx="342" cy="406" r="9" fill="url(#sheen)"/>
+  </svg>`;
+
+  // Upright cut-outs standing on the floor: centrepiece vase on the table, corner plant.
+  const vase = `<svg viewBox="0 0 40 52" aria-hidden="true">
+    <circle cx="20" cy="12" r="9" fill="#22c55e"/><circle cx="12" cy="18" r="7" fill="#16a34a"/><circle cx="28" cy="18" r="7" fill="#16a34a"/>
+    <rect x="13" y="22" width="14" height="28" rx="5" fill="#bfdbfe" opacity=".95"/><rect x="15" y="25" width="3" height="20" rx="1.5" fill="#fff" opacity=".6"/>
+  </svg>`;
+  const plant = `<svg viewBox="0 0 44 64" aria-hidden="true">
+    <defs><radialGradient id="leaf" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#fff" stop-opacity=".35"/><stop offset=".6" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".3"/></radialGradient></defs>
+    <circle cx="22" cy="24" r="15" fill="#15803d"/><circle cx="12" cy="14" r="10" fill="#22c55e"/><circle cx="31" cy="11" r="9" fill="#16a34a"/>
+    <circle cx="22" cy="24" r="15" fill="url(#leaf)"/><circle cx="12" cy="14" r="10" fill="url(#leaf)"/><circle cx="31" cy="11" r="9" fill="url(#leaf)"/>
+    <path d="M9 38h26l-3 24H12z" fill="#b45309"/><path d="M9 38h26l-3 24H12z" fill="url(#leaf)"/><rect x="7" y="36" width="30" height="5" rx="2" fill="#92400e"/>
   </svg>`;
 
   const seat = (s, a, i) => {
     const n = chatCounts[a.id] ?? 0;
-    return `<a class="seat seat-${s.side}" href="#/b/${esc(entry.id)}/${esc(a.id)}" style="left:${pct(s.x, W)};top:${pct(s.y, H)};--c:${esc(a.color)};--d:${(i * 0.7).toFixed(1)}s"
+    return `<a class="seat seat-${s.side}" href="#/b/${esc(entry.id)}/${esc(a.id)}" style="left:${fx(s.x)};top:${fy(s.y)};--c:${esc(a.color)};--d:${(i * 0.7).toFixed(1)}s"
         aria-label="Talk to ${esc(a.name)}, ${esc(a.role)}${n ? `, ${n} messages so far` : ""}">
       ${n ? `<span class="bubble" aria-hidden="true">${n}</span>` : ""}
       ${character(a)}
@@ -241,14 +261,22 @@ export function boardroom(entry, { chatCounts = {} } = {}) {
 
   const chairPerson = { name: `Chair of ${board.title}`, role: "Board chair", stance: "pragmatist", color: "#1f2a44" };
   return `<div class="boardroom">
-    ${svg}
-    <button class="seat seat-head" id="chairSeat" type="button" style="left:50%;top:${pct(96, H)};--c:#b08d4c;--d:0s" aria-label="The Chair: open today's agenda">
-      ${character(chairPerson, { chair: true })}
-      <span class="nameplate"><strong>The Chair</strong><span>agenda</span></span>
-    </button>
-    ${layout.map((s, i) => seat(s, advisors[i], i)).join("")}
-    <div class="seat seat-foot" style="left:50%;top:${pct(428, H)}" aria-hidden="true">
-      <span class="you-chair"></span><span class="nameplate"><strong>You</strong></span>
-    </div>
+    <div class="room-cam"><div class="room-stage">
+      ${floor}
+      ${wall}
+      <div class="table" style="left:${fx(114)};top:${fy(124)};width:${pct(132, W)};height:${pct(264, H - 80)}">
+        ${top}<span class="table-front"></span>
+        <span class="bill vase" style="left:50%;top:52%">${vase}</span>
+      </div>
+      <span class="bill plant" style="left:${fx(334)};top:${fy(446)}">${plant}</span>
+      <button class="seat seat-head" id="chairSeat" type="button" style="left:50%;top:${fy(112)};--c:#b08d4c;--d:0s" aria-label="The Chair: open today's agenda">
+        ${character(chairPerson, { chair: true })}
+        <span class="nameplate"><strong>The Chair</strong><span>agenda</span></span>
+      </button>
+      ${layout.map((s, i) => seat(s, advisors[i], i)).join("")}
+      <div class="seat seat-foot" style="left:50%;top:${fy(452)}" aria-hidden="true">
+        <span class="you-chair"></span><span class="nameplate"><strong>You</strong></span>
+      </div>
+    </div></div>
   </div>`;
 }

@@ -216,18 +216,52 @@ dialog::backdrop { background: rgb(0 0 0 / 45%); }
 
 /* ---------- boardroom ---------- */
 .boardroom {
+  --tilt: 38deg;
+  --table-h: 6cqi;
   position: relative; width: 100%; max-width: 520px; margin: 12px auto 0;
-  aspect-ratio: 360 / 460; border-radius: 22px; overflow: hidden;
-  box-shadow: var(--shadow); border: 1px solid var(--border); background: var(--room-floor);
+  aspect-ratio: 360 / 388; border-radius: 22px; overflow: hidden;
+  box-shadow: var(--shadow); border: 1px solid var(--border);
+  /* Side walls show where the receding floor narrows. */
+  background: linear-gradient(180deg, color-mix(in srgb, var(--room-wall) 80%, #000), var(--room-wall) 55%);
   container-type: inline-size;
 }
-.room-art { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+/* Camera: perspective lives on a child so it can use the room's cqi units. */
+.room-cam { position: absolute; inset: 0; perspective: 260cqi; perspective-origin: 50% 30%; }
+.room-stage {
+  position: absolute; left: 0; bottom: 1.5%; width: 100%; aspect-ratio: 360 / 380;
+  transform-style: preserve-3d; transform-origin: 50% 100%; transform: rotateX(var(--tilt));
+}
+.room-floor { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+/* Wall stands upright on the far edge of the floor. */
+.room-wall {
+  position: absolute; left: -6%; bottom: 100%; width: 112%; height: 33%; display: block;
+  transform-origin: 50% 100%; transform: rotateX(calc(-1 * var(--tilt)));
+}
+/* Table: raised top plus a front face dropping to the floor. */
+.table { position: absolute; transform-style: preserve-3d; transform: translateZ(var(--table-h)); }
+.table-top { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.table-front {
+  position: absolute; left: 3%; top: calc(100% - 1px); width: 94%; height: var(--table-h);
+  background: linear-gradient(180deg, var(--wood-edge), color-mix(in srgb, var(--wood-edge) 70%, #000));
+  border-radius: 0 0 6px 6px; transform-origin: 50% 0; transform: rotateX(-90deg);
+}
+/* Billboards: anything standing up turns to face the camera. */
+.bill, .seat { transform-origin: 50% 100%; transform: translate(-50%, -100%) rotateX(calc(-1 * var(--tilt))); }
+.table .bill { transform: translate(-50%, -100%) rotateX(calc(-1 * var(--tilt))); }
+.bill { position: absolute; display: block; pointer-events: none; }
+.bill svg { display: block; width: 100%; height: auto; }
+.vase { width: 15%; }
+.plant { width: 13%; }
 .room-hint { text-align: center; margin: 8px 0 16px; }
 .seat {
-  position: absolute; width: 23%; transform: translate(-50%, -58%);
+  position: absolute; width: 23%;
   display: flex; flex-direction: column; align-items: center; gap: 2px;
   background: none; border: 0; padding: 0; cursor: pointer; text-decoration: none; color: var(--text);
   -webkit-tap-highlight-color: transparent;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .room-stage { animation: settle .9s cubic-bezier(.2,.8,.2,1) both; }
+  @keyframes settle { from { transform: rotateX(8deg); } to { transform: rotateX(var(--tilt)); } }
 }
 .seat .char { width: 100%; height: auto; overflow: visible; filter: drop-shadow(0 3px 2px rgb(0 0 0 / 22%)); animation: bob 3.2s ease-in-out var(--d, 0s) infinite; transition: transform .15s ease; }
 .seat-right .char { transform: scaleX(-1); animation-name: bob-flip; }
