@@ -13,6 +13,14 @@
   --user-ink: #ffffff;
   --shadow: 0 1px 2px rgb(16 24 40 / 6%), 0 4px 14px rgb(16 24 40 / 6%);
   --radius: 16px;
+  --room-wall: #fde7c7;
+  --room-trim: #e9b872;
+  --room-floor: #e8f1ee;
+  --room-floor-2: #dcebe6;
+  --rug: #9ed8cf;
+  --wood: #c98a4b;
+  --wood-edge: #8f5a2b;
+  --chair: #3f4a5a;
   --topbar-h: 56px;
   color-scheme: light;
 }
@@ -31,6 +39,14 @@
     --user-bubble: #1d5d57;
     --user-ink: #ecfffc;
     --shadow: none;
+    --room-wall: #2a2f3a;
+    --room-trim: #4b5363;
+    --room-floor: #18252a;
+    --room-floor-2: #1d2d33;
+    --rug: #1f5c56;
+    --wood: #8a5a30;
+    --wood-edge: #5c3a1d;
+    --chair: #10161d;
     color-scheme: dark;
   }
 }
@@ -182,3 +198,60 @@ dialog::backdrop { background: rgb(0 0 0 / 45%); }
 .sheet { padding: 20px; display: flex; flex-direction: column; gap: 12px; }
 .field { display: flex; flex-direction: column; gap: 6px; font-weight: 600; font-size: 14px; }
 .field input { font-weight: 400; min-height: 46px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--border); background: var(--bg); font-size: 16px; }
+
+/* ---------- boardroom ---------- */
+.boardroom {
+  position: relative; width: 100%; max-width: 520px; margin: 12px auto 0;
+  aspect-ratio: 360 / 460; border-radius: 22px; overflow: hidden;
+  box-shadow: var(--shadow); border: 1px solid var(--border); background: var(--room-floor);
+  container-type: inline-size;
+}
+.room-art { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.room-hint { text-align: center; margin: 8px 0 16px; }
+.seat {
+  position: absolute; width: 23%; transform: translate(-50%, -58%);
+  display: flex; flex-direction: column; align-items: center; gap: 2px;
+  background: none; border: 0; padding: 0; cursor: pointer; text-decoration: none; color: var(--text);
+  -webkit-tap-highlight-color: transparent;
+}
+.seat .char { width: 100%; height: auto; overflow: visible; animation: bob 3.2s ease-in-out var(--d, 0s) infinite; transition: transform .15s ease; }
+.seat-right .char { transform: scaleX(-1); animation-name: bob-flip; }
+.seat:hover .char, .seat:focus-visible .char { filter: drop-shadow(0 0 0 var(--c)) drop-shadow(0 4px 6px rgb(0 0 0 / 25%)); }
+.seat:active .char { transform: scale(.94); }
+.seat:focus-visible { outline: none; }
+.seat:focus-visible .nameplate { outline: 3px solid var(--c); outline-offset: 2px; }
+.nameplate {
+  display: flex; flex-direction: column; align-items: center; line-height: 1.1; margin-top: -6%;
+  background: var(--surface); border: 2px solid var(--c, var(--border)); border-radius: 10px;
+  padding: 3px 8px; font-size: clamp(11px, 3.3cqi, 14px); box-shadow: 0 2px 0 rgb(0 0 0 / 12%); white-space: nowrap; position: relative;
+}
+.nameplate strong { font-size: 1em; }
+.nameplate span { font-size: .78em; color: var(--muted); text-transform: capitalize; }
+.seat-head { width: 21%; }
+.seat-head .nameplate { border-color: #b45309; }
+.seat-foot { width: 20%; cursor: default; }
+.you-chair { display: block; width: 62%; aspect-ratio: 1.1; border-radius: 14px 14px 10px 10px; background: var(--chair); opacity: .85; box-shadow: inset 0 -8px 0 rgb(0 0 0 / 20%); }
+.seat-foot .nameplate { margin-top: 4px; border-style: dashed; }
+.bubble {
+  position: absolute; top: -2%; right: -2%; z-index: 1; min-width: 26px; height: 24px; padding: 0 7px;
+  display: grid; place-items: center; border-radius: 12px 12px 12px 3px; background: var(--c); color: #fff;
+  font-size: 13px; font-weight: 700; box-shadow: 0 2px 0 rgb(0 0 0 / 18%);
+}
+.seat .eyes { transform-origin: 40px 37px; animation: blink 5.5s infinite var(--d, 0s); }
+@keyframes bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-2.5%); } }
+@keyframes bob-flip { 0%, 100% { transform: scaleX(-1) translateY(0); } 50% { transform: scaleX(-1) translateY(-2.5%); } }
+@keyframes blink { 0%, 94%, 100% { transform: scaleY(1); } 97% { transform: scaleY(.1); } }
+@media (prefers-reduced-motion: reduce) { .seat .char, .seat .eyes { animation: none; } }
+.agenda { margin: 0; padding-left: 1.3em; }
+.agenda li { margin: 4px 0; }
+
+/* face avatars (chat, cards) */
+.face {
+  flex: none; width: 44px; height: 44px; border-radius: 50%; overflow: hidden;
+  background: color-mix(in srgb, var(--c, var(--accent)) 22%, var(--surface)); border: 2px solid var(--c, var(--accent));
+}
+.face.sm { width: 32px; height: 32px; border-width: 1.5px; }
+.face .char { width: 100%; height: 100%; display: block; }
+.switcher a .face { margin: -1px 0; }
+#agenda h2 { outline: none; }
+dialog { max-height: 88dvh; }

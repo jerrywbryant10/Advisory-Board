@@ -1,0 +1,199 @@
+// Boardroom: a playful illustrated meeting room for the board view.
+// Pure SVG/CSS, drawn in the browser — no images, no API calls, no tokens.
+const ESC = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ESC[c]);
+
+const SKIN = ["#f6d3b8", "#eab691", "#cf9468", "#a86b43", "#74492c"];
+const HAIR = ["#2b1d14", "#5a3a22", "#a0522d", "#dcb26a", "#9aa0a6", "#1d1d1f"];
+
+function hash(str) {
+  let h = 2166136261;
+  for (const ch of String(str)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+  return h >>> 0;
+}
+
+/** What a person wears, guessed from their title. */
+function outfit(role = "", name = "") {
+  const r = `${role} ${name}`;
+  if (/\b(cmio|cmo|physician|clinic|nurse|doctor|surgeon|medical officer|hospitalist|pharmacist|md)\b|^dr\.?\s/i.test(r)) return "coat";
+  if (/attorney|counsel|lawyer|legal|compliance|regulat/i.test(r)) return "lawyer";
+  if (/investor|venture|vc\b|founder|operator|ceo|entrepreneur/i.test(r)) return "vest";
+  if (/patient|advocate|equity|community|caregiver/i.test(r)) return "heart";
+  if (/cfo|financ|revenue|controller|treasur|account/i.test(r)) return "tie";
+  return "badge";
+}
+
+function hairPath(style, color) {
+  switch (style) {
+    case 0: // short crop
+      return `<path d="M23 34c0-11 8-18 17-18s17 7 17 18c-3-6-9-9-17-9s-14 3-17 9z" fill="${color}"/>`;
+    case 1: // side part with fringe
+      return `<path d="M22 37c-1-13 8-21 18-21 11 0 19 8 18 21-4-8-10-11-15-11 1 3-1 5-5 6 1-2 0-4-2-5-6 1-11 4-14 10z" fill="${color}"/>`;
+    case 2: // top bun
+      return `<circle cx="40" cy="14" r="7" fill="${color}"/><path d="M23 35c0-11 8-18 17-18s17 7 17 18c-4-7-10-10-17-10s-13 3-17 10z" fill="${color}"/>`;
+    case 3: // long hair (drawn behind the head too)
+      return `<path d="M21 36c0-13 8-20 19-20s19 7 19 20c-4-8-11-11-19-11s-15 3-19 11z" fill="${color}"/>`;
+    default: // receding, sides only
+      return `<path d="M23 38c0-5 1-8 3-10l2 8zM57 38c0-5-1-8-3-10l-2 8z" fill="${color}"/>`;
+  }
+}
+
+function face(stance, skin) {
+  const eyes = `<g class="eyes"><circle cx="34" cy="37" r="2" fill="#1f2328"/><circle cx="46" cy="37" r="2" fill="#1f2328"/></g>`;
+  const cheeks = `<circle cx="30" cy="42" r="2.6" fill="#ff8a80" opacity=".35"/><circle cx="50" cy="42" r="2.6" fill="#ff8a80" opacity=".35"/>`;
+  let mouth, brows = "";
+  switch (stance) {
+    case "champion":
+      mouth = `<path d="M34 43q6 7 12 0z" fill="#7a2e2a"/>`;
+      break;
+    case "skeptic":
+      mouth = `<path d="M35 45h10" stroke="#1f2328" stroke-width="1.8" stroke-linecap="round"/>`;
+      brows = `<path d="M31 32l6 1M43 31l6-2" stroke="#1f2328" stroke-width="1.6" stroke-linecap="round"/>`;
+      break;
+    case "devil's advocate":
+      mouth = `<path d="M35 45q5 1 10-3" stroke="#1f2328" stroke-width="1.8" fill="none" stroke-linecap="round"/>`;
+      brows = `<path d="M31 31l6 2M43 33l6-2" stroke="#1f2328" stroke-width="1.6" stroke-linecap="round"/>`;
+      break;
+    default: // pragmatist, chair
+      mouth = `<path d="M35 44q5 3 10 0" stroke="#1f2328" stroke-width="1.8" fill="none" stroke-linecap="round"/>`;
+  }
+  return `<circle cx="40" cy="38" r="17" fill="${skin}"/>${cheeks}${eyes}${brows}${mouth}`;
+}
+
+function clothes(kind, color) {
+  const torso = `<rect x="19" y="54" width="42" height="34" rx="15" fill="${color}"/>`;
+  const collar = `<path d="M33 54l7 9 7-9z" fill="#fff"/>`;
+  switch (kind) {
+    case "coat":
+      return `<rect x="19" y="54" width="42" height="34" rx="15" fill="#f4f6f8" stroke="#d5dbe0"/>
+        <path d="M33 54l7 11 7-11z" fill="${color}"/>
+        <path d="M30 56c-4 8-2 16 6 17" stroke="#3b4148" stroke-width="2" fill="none"/><circle cx="36" cy="73" r="2.6" fill="#9aa4ad"/>`;
+    case "lawyer":
+      return `${torso}${collar}<path d="M40 61l-3 4 3 13 3-13z" fill="#7f1d1d"/>`;
+    case "tie":
+      return `${torso}${collar}<path d="M40 61l-2.6 4 2.6 12 2.6-12z" fill="#1e3a8a"/><rect x="48" y="62" width="2" height="7" rx="1" fill="#facc15"/>`;
+    case "vest":
+      return `<rect x="19" y="54" width="42" height="34" rx="15" fill="#e2e8f0"/>
+        <path d="M21 62q2-8 12-8l7 10 7-10q10 0 12 8v22H21z" fill="${color}"/><path d="M40 64v22" stroke="#cbd5e1" stroke-width="1.4"/>`;
+    case "heart":
+      return `${torso}${collar}<path d="M50 66c-2-3-6-1-4 2l4 4 4-4c2-3-2-5-4-2z" fill="#ef4444"/>`;
+    case "chair":
+      return `<rect x="19" y="54" width="42" height="34" rx="15" fill="#1f2a44"/>${collar}<path d="M40 61l-2.6 4 2.6 12 2.6-12z" fill="#b45309"/>`;
+    default: // badge on a lanyard
+      return `${torso}${collar}<path d="M34 56l6 12 6-12" stroke="#0f766e" stroke-width="1.4" fill="none"/><rect x="36" y="67" width="8" height="10" rx="1.5" fill="#fff" stroke="#94a3b8"/>`;
+  }
+}
+
+/**
+ * An original cartoon person. headOnly crops to the face for small avatars.
+ * person: { name, role, stance, color }
+ */
+export function character(person, { headOnly = false, chair = false } = {}) {
+  const h = hash(person.name);
+  const skin = SKIN[h % SKIN.length];
+  const hairStyle = chair ? 4 : (h >> 3) % 4;
+  const hair = chair ? "#c7ccd1" : HAIR[(h >> 7) % HAIR.length];
+  const kind = chair ? "chair" : outfit(person.role, person.name);
+  const glasses = chair || kind === "lawyer" || (h >> 11) % 4 === 0
+    ? `<g fill="none" stroke="#1f2328" stroke-width="1.4"><circle cx="34" cy="37" r="4.2"/><circle cx="46" cy="37" r="4.2"/><path d="M38.2 37h3.6"/></g>`
+    : "";
+  const longBack = hairStyle === 3 ? `<path d="M22 36c-2 12 0 22 5 24h26c5-2 7-12 5-24z" fill="${hair}"/>` : "";
+  const chairBack = headOnly ? "" : `<rect x="12" y="28" width="56" height="52" rx="12" fill="var(--chair)"/>`;
+  const viewBox = headOnly ? "18 12 44 44" : "0 6 80 84";
+  return `<svg class="char" viewBox="${viewBox}" aria-hidden="true" focusable="false">
+    ${chairBack}${longBack}${headOnly ? "" : clothes(kind, person.color)}
+    ${face(chair ? "pragmatist" : person.stance, skin)}${hairPath(hairStyle, hair)}${glasses}
+  </svg>`;
+}
+
+/** Seat layout in viewBox units (360 x 460): head, foot, and both long sides. */
+function seats(n) {
+  const left = Math.ceil(n / 2);
+  const right = n - left;
+  const ys = (k) => (k === 1 ? [258] : Array.from({ length: k }, (_, i) => 190 + (i * 150) / (k - 1)));
+  const L = ys(left).map((y) => ({ x: 74, y, side: "left" }));
+  const R = ys(right).map((y) => ({ x: 286, y, side: "right" }));
+  const out = [];
+  for (let i = 0; i < n; i++) out.push(i % 2 === 0 ? L[i / 2] : R[(i - 1) / 2]);
+  return out;
+}
+
+const W = 360, H = 460;
+const pct = (v, of) => `${((v / of) * 100).toFixed(2)}%`;
+
+/** Props on the table in front of a seat: papers, a mug, sometimes a laptop. */
+function props(seat, i, color) {
+  const dir = seat.side === "left" ? 1 : -1;
+  const x = seat.x + dir * 62;
+  const y = seat.y + 4;
+  const paper = `<rect x="${x - 12}" y="${y - 14}" width="22" height="28" rx="2" fill="#fff" transform="rotate(${dir * (6 + i * 3)} ${x} ${y})"/>
+    <path d="M${x - 7} ${y - 6}h12M${x - 7} ${y - 1}h12M${x - 7} ${y + 4}h8" stroke="#cbd5e1" stroke-width="1.6" transform="rotate(${dir * (6 + i * 3)} ${x} ${y})"/>`;
+  const mx = x + dir * 22, my = y + 16;
+  const mug = `<circle cx="${mx}" cy="${my}" r="6.5" fill="${color}"/><circle cx="${mx}" cy="${my}" r="4.2" fill="#4a2c1d"/>`;
+  return paper + mug;
+}
+
+export function boardroom(entry, { chatCounts = {} } = {}) {
+  const { board } = entry;
+  const advisors = board.advisors;
+  const layout = seats(advisors.length);
+  const title = board.title.length > 34 ? board.title.slice(0, 33) + "…" : board.title;
+  const fit = title.length > 22 ? ` textLength="128" lengthAdjust="spacingAndGlyphs"` : "";
+
+  const svg = `<svg class="room-art" viewBox="0 0 ${W} ${H}" role="img" aria-label="Boardroom with ${advisors.length} advisors seated around a table, the Chair at the head">
+    <defs>
+      <pattern id="tiles" width="40" height="40" patternUnits="userSpaceOnUse">
+        <rect width="40" height="40" fill="var(--room-floor)"/><path d="M0 0h20v20H0zM20 20h20v20H20z" fill="var(--room-floor-2)"/>
+      </pattern>
+      <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7cc4f4"/><stop offset="1" stop-color="#cdebff"/></linearGradient>
+    </defs>
+    <rect width="${W}" height="${H}" fill="url(#tiles)"/>
+    <rect width="${W}" height="78" fill="var(--room-wall)"/>
+    <rect y="74" width="${W}" height="6" fill="var(--room-trim)"/>
+    <rect x="226" y="14" width="64" height="46" rx="4" fill="url(#sky)" stroke="var(--room-trim)" stroke-width="4"/>
+    <path d="M258 14v46M226 37h64" stroke="var(--room-trim)" stroke-width="3"/>
+    <circle cx="242" cy="30" r="6" fill="#fff" opacity=".85"/><circle cx="250" cy="30" r="5" fill="#fff" opacity=".85"/>
+    <rect x="12" y="10" width="146" height="54" rx="4" fill="#fbfdff" stroke="#9aa4ad" stroke-width="3"/>
+    <text x="85" y="27" text-anchor="middle" font-size="8.5" font-weight="700" fill="#0f766e" letter-spacing="1.5">TODAY'S AGENDA</text>
+    <text x="85" y="44" text-anchor="middle" font-size="11" font-weight="700" fill="#1f2328"${fit}>${esc(title)}</text>
+    <path d="M30 54h28M66 54h22M96 54h44" stroke="#ef4444" stroke-width="2" stroke-linecap="round" opacity=".55"/>
+    <circle cx="316" cy="34" r="17" fill="#fff" stroke="var(--room-trim)" stroke-width="4"/>
+    <path d="M316 34v-10M316 34l7 4" stroke="#1f2328" stroke-width="2.2" stroke-linecap="round"/>
+    <ellipse cx="180" cy="262" rx="140" ry="178" fill="var(--rug)" opacity=".55"/>
+    <rect x="114" y="132" width="132" height="264" rx="26" fill="var(--wood-edge)"/>
+    <rect x="114" y="124" width="132" height="264" rx="26" fill="var(--wood)"/>
+    <rect x="124" y="134" width="112" height="244" rx="20" fill="none" stroke="var(--wood-edge)" stroke-width="1.5" opacity=".35"/>
+    <rect x="160" y="142" width="40" height="26" rx="3" fill="#334155"/><rect x="163" y="145" width="34" height="19" rx="2" fill="#93c5fd"/>
+    <rect x="198" y="150" width="20" height="5" rx="2.5" fill="#78350f" transform="rotate(-25 208 152)"/>
+    <rect x="212" y="144" width="7" height="12" rx="2" fill="#92400e" transform="rotate(-25 208 152)"/>
+    <circle cx="180" cy="262" r="15" fill="#e2e8f0" opacity=".9"/><rect x="175" y="244" width="10" height="20" rx="3" fill="#bfdbfe" opacity=".9"/>
+    <circle cx="180" cy="236" r="7" fill="#22c55e"/><circle cx="174" cy="240" r="5" fill="#16a34a"/><circle cx="186" cy="240" r="5" fill="#16a34a"/>
+    ${layout.map((s, i) => props(s, i, advisors[i].color)).join("")}
+    <rect x="166" y="352" width="28" height="22" rx="2" fill="#fff"/><path d="M171 359h18M171 364h14" stroke="#cbd5e1" stroke-width="1.6"/>
+    <circle cx="334" cy="420" r="15" fill="#15803d"/><circle cx="324" cy="410" r="10" fill="#22c55e"/><circle cx="342" cy="406" r="9" fill="#16a34a"/>
+    <rect x="322" y="426" width="24" height="22" rx="4" fill="#b45309"/>
+  </svg>`;
+
+  const seat = (s, a, i) => {
+    const n = chatCounts[a.id] ?? 0;
+    return `<a class="seat seat-${s.side}" href="#/b/${esc(entry.id)}/${esc(a.id)}" style="left:${pct(s.x, W)};top:${pct(s.y, H)};--c:${esc(a.color)};--d:${(i * 0.7).toFixed(1)}s"
+        aria-label="Talk to ${esc(a.name)}, ${esc(a.role)}${n ? `, ${n} messages so far` : ""}">
+      ${n ? `<span class="bubble" aria-hidden="true">${n}</span>` : ""}
+      ${character(a)}
+      <span class="nameplate"><strong>${esc(a.name.replace(/^(dr|mr|ms|mrs)\.?\s+/i, "").split(" ")[0])}</strong><span>${esc(a.stance)}</span></span>
+    </a>`;
+  };
+
+  const chairPerson = { name: `Chair of ${board.title}`, role: "Board chair", stance: "pragmatist", color: "#1f2a44" };
+  return `<div class="boardroom">
+    ${svg}
+    <button class="seat seat-head" id="chairSeat" type="button" style="left:50%;top:${pct(96, H)};--c:#b45309;--d:0s" aria-label="The Chair: open today's agenda">
+      ${character(chairPerson, { chair: true })}
+      <span class="nameplate"><strong>The Chair</strong><span>agenda</span></span>
+    </button>
+    ${layout.map((s, i) => seat(s, advisors[i], i)).join("")}
+    <div class="seat seat-foot" style="left:50%;top:${pct(428, H)}" aria-hidden="true">
+      <span class="you-chair"></span><span class="nameplate"><strong>You</strong></span>
+    </div>
+  </div>`;
+}

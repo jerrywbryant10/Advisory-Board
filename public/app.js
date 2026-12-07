@@ -1,4 +1,6 @@
 // Advisory Board — client. No build step: plain ES modules.
+import { boardroom, character } from "./boardroom.js";
+
 const $ = (sel, el = document) => el.querySelector(sel);
 const app = $("#app");
 
@@ -32,8 +34,8 @@ const EXAMPLES = [
 
 const ESC = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ESC[c]);
-const initials = (name) => name.split(/\s+/).filter((w) => /^[A-Z]/i.test(w) && !/^(dr|mr|ms|mrs)\.?$/i.test(w)).slice(0, 2).map((w) => w[0].toUpperCase()).join("");
 const firstName = (name) => name.split(/\s+/).find((w) => !/^(dr|mr|ms|mrs|prof)\.?$/i.test(w)) ?? name;
+const face = (a, cls = "") => `<div class="face ${cls}" style="--c:${esc(a.color)}" aria-hidden="true">${character(a, { headOnly: true })}</div>`;
 const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 
 /** Tiny, safe markdown: escapes first, then bold/italic/code/lists/paragraphs. */
@@ -176,17 +178,21 @@ function viewBuilding() {
 function viewBoard(entry) {
   const { board } = entry;
   setChrome({ title: board.title, back: "#/" });
+  const chatCounts = Object.fromEntries(board.advisors.map((a) => [a.id, (entry.chats[a.id] ?? []).filter((m) => m.role === "user").length]));
   app.innerHTML = `
     <section>
       <h1>${esc(board.title)}</h1>
+      ${boardroom(entry, { chatCounts })}
+      <p class="room-hint small muted">Tap a board member to talk. Tap the Chair for the agenda.</p>
       <p>${esc(board.scenario_summary)}</p>
       <div class="risks" aria-label="Risks to pressure-test">${board.key_risks.map((r) => `<span>${esc(r)}</span>`).join("")}</div>
+      <h2 style="margin-top:24px">Meet the board</h2>
       <div class="advisors">${board.advisors.map((a) => {
         const n = (entry.chats[a.id] ?? []).filter((m) => m.role === "user").length;
         return `
         <article class="card advisor" style="--c:${esc(a.color)}">
           <header>
-            <div class="avatar" aria-hidden="true">${esc(initials(a.name))}</div>
+            ${face(a)}
             <div><h3>${esc(a.name)}</h3><div class="role">${esc(a.role)}</div></div>
           </header>
           <div><span class="tag">${esc(a.stance)}</span></div>
@@ -196,11 +202,23 @@ function viewBoard(entry) {
         </article>`;
       }).join("")}</div>
       <details class="card" style="margin-top:16px"><summary class="small muted">Your original scenario</summary><p style="white-space:pre-wrap">${esc(entry.scenario)}</p></details>
+      <dialog id="agenda" aria-labelledby="agendaTitle">
+        <form method="dialog" class="sheet">
+          <p class="tag" style="align-self:flex-start">The Chair</p>
+          <h2 id="agendaTitle" tabindex="-1" autofocus>Today's agenda: ${esc(board.title)}</h2>
+          <p>${esc(board.scenario_summary)}</p>
+          <p class="small muted" style="margin:0">On the table:</p>
+          <ol class="agenda">${board.key_risks.map((r) => `<li>${esc(r)}</li>`).join("")}</ol>
+          <p class="small muted">Around the table: ${board.advisors.map((a) => `${esc(a.name)} (${esc(a.stance)})`).join(", ")}.</p>
+          <button class="btn">Back to the table</button>
+        </form>
+      </dialog>
       <div class="row" style="margin-top:16px">
         <a class="btn ghost" href="#/">New scenario</a>
         <button class="btn ghost danger" id="deleteBoard">Delete board</button>
       </div>
     </section>`;
+  $("#chairSeat").onclick = () => $("#agenda").showModal();
   $("#deleteBoard").onclick = () => {
     if (!confirm("Delete this board and its chats from this device?")) return;
     store.save(store.all().filter((b) => b.id !== entry.id));
@@ -213,7 +231,7 @@ let activeRequest = null;
 function viewChat(entry, advisor) {
   setChrome({ title: advisor.name, back: `#/b/${entry.id}`, chat: true });
   const history = (entry.chats[advisor.id] ??= []);
-  const avatar = (a, cls = "") => `<div class="avatar ${cls}" style="--c:${esc(a.color)}" aria-hidden="true">${esc(initials(a.name))}</div>`;
+  const avatar = face;
 
   app.innerHTML = `
     <nav class="switcher" aria-label="Advisors">${entry.board.advisors.map((a) => {

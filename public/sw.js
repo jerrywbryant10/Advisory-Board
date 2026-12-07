@@ -1,9 +1,10 @@
 // Service worker: app shell offline, never caches API calls.
-const VERSION = "ab-v1";
+const VERSION = "ab-v2";
 const SHELL = [
   "/",
   "/index.html",
   "/app.js",
+  "/boardroom.js",
   "/styles.css",
   "/manifest.webmanifest",
   "/icons/icon.svg",
