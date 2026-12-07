@@ -6,6 +6,25 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ESC[c]);
 const SKIN = ["#f6d3b8", "#eab691", "#cf9468", "#a86b43", "#74492c"];
 const HAIR = ["#2b1d14", "#5a3a22", "#a0522d", "#dcb26a", "#9aa0a6", "#1d1d1f"];
 
+// 3D look: neutral light/shadow overlays laid over flat shapes, so any skin, hair
+// or clothing colour gets the same top-left key light, soft edge shadow and specular.
+// Every character SVG carries its own copy (identical ids, so duplicates are harmless).
+const LIGHT = `<defs>
+  <radialGradient id="ab-sph" cx=".36" cy=".3" r=".78">
+    <stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset=".32" stop-color="#fff" stop-opacity=".08"/>
+    <stop offset=".62" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".38"/>
+  </radialGradient>
+  <linearGradient id="ab-cyl" x1="0" y1="0" x2="1" y2="0">
+    <stop offset="0" stop-color="#000" stop-opacity=".28"/><stop offset=".3" stop-color="#fff" stop-opacity=".2"/>
+    <stop offset=".55" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".34"/>
+  </linearGradient>
+  <linearGradient id="ab-top" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#fff" stop-opacity=".22"/><stop offset=".4" stop-color="#fff" stop-opacity="0"/>
+    <stop offset="1" stop-color="#000" stop-opacity=".22"/>
+  </linearGradient>
+  <filter id="ab-soft" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="2.6"/></filter>
+</defs>`;
+
 function hash(str) {
   let h = 2166136261;
   for (const ch of String(str)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
@@ -39,7 +58,9 @@ function hairPath(style, color) {
 }
 
 function face(stance, skin) {
-  const eyes = `<g class="eyes"><circle cx="34" cy="37" r="2" fill="#1f2328"/><circle cx="46" cy="37" r="2" fill="#1f2328"/></g>`;
+  const eye = (x) => `<ellipse cx="${x}" cy="37" rx="2.9" ry="3.3" fill="#fff"/><circle cx="${x + 0.5}" cy="37.6" r="2.1" fill="#1f2328"/><circle cx="${x + 1.2}" cy="36.5" r=".8" fill="#fff"/>`;
+  const eyes = `<g class="eyes">${eye(34)}${eye(46)}</g>`;
+  const nose = `<ellipse cx="40.6" cy="41.6" rx="2.3" ry="1.7" fill="#000" opacity=".13"/><circle cx="39.6" cy="40.4" r="1" fill="#fff" opacity=".55"/>`;
   const cheeks = `<circle cx="30" cy="42" r="2.6" fill="#ff8a80" opacity=".35"/><circle cx="50" cy="42" r="2.6" fill="#ff8a80" opacity=".35"/>`;
   let mouth, brows = "";
   switch (stance) {
@@ -57,7 +78,9 @@ function face(stance, skin) {
     default: // pragmatist, chair
       mouth = `<path d="M35 44q5 3 10 0" stroke="#1f2328" stroke-width="1.8" fill="none" stroke-linecap="round"/>`;
   }
-  return `<circle cx="40" cy="38" r="17" fill="${skin}"/>${cheeks}${eyes}${brows}${mouth}`;
+  const ear = (x) => `<circle cx="${x}" cy="40" r="4" fill="${skin}"/><circle cx="${x}" cy="40" r="4" fill="url(#ab-sph)"/>`;
+  return `${ear(23.5)}${ear(56.5)}<circle cx="40" cy="38" r="17" fill="${skin}"/><circle cx="40" cy="38" r="17" fill="url(#ab-sph)"/>
+    ${cheeks}${eyes}${brows}${nose}${mouth}`;
 }
 
 function clothes(kind, color) {
@@ -95,14 +118,28 @@ export function character(person, { headOnly = false, chair = false } = {}) {
   const hair = chair ? "#c7ccd1" : HAIR[(h >> 7) % HAIR.length];
   const kind = chair ? "chair" : outfit(person.role, person.name);
   const glasses = chair || kind === "lawyer" || (h >> 11) % 4 === 0
-    ? `<g fill="none" stroke="#1f2328" stroke-width="1.4"><circle cx="34" cy="37" r="4.2"/><circle cx="46" cy="37" r="4.2"/><path d="M38.2 37h3.6"/></g>`
+    ? `<g stroke="#1f2328" stroke-width="1.4"><circle cx="34" cy="37" r="4.4" fill="#fff" fill-opacity=".12"/><circle cx="46" cy="37" r="4.4" fill="#fff" fill-opacity=".12"/><path d="M38.4 37h3.2" fill="none"/></g>
+       <path d="M31.5 34.5l2-1.5M43.5 34.5l2-1.5" stroke="#fff" stroke-width="1" stroke-linecap="round" opacity=".7"/>`
     : "";
-  const longBack = hairStyle === 3 ? `<path d="M22 36c-2 12 0 22 5 24h26c5-2 7-12 5-24z" fill="${hair}"/>` : "";
-  const chairBack = headOnly ? "" : `<rect x="12" y="28" width="56" height="52" rx="12" fill="var(--chair)"/>`;
+  const longBack = hairStyle === 3
+    ? `<path d="M22 36c-2 12 0 22 5 24h26c5-2 7-12 5-24z" fill="${hair}"/><path d="M22 36c-2 12 0 22 5 24h26c5-2 7-12 5-24z" fill="#000" opacity=".22"/>`
+    : "";
+  const chairBack = headOnly ? "" : `
+    <rect x="12" y="31" width="56" height="52" rx="12" fill="#000" opacity=".28"/>
+    <rect x="12" y="28" width="56" height="52" rx="12" fill="var(--chair)"/>
+    <rect x="12" y="28" width="56" height="52" rx="12" fill="url(#ab-cyl)"/>
+    <rect x="16" y="29.5" width="48" height="5" rx="2.5" fill="#fff" opacity=".16"/>
+    <ellipse cx="41" cy="62" rx="21" ry="24" fill="#000" opacity=".3" filter="url(#ab-soft)"/>`;
+  const body = headOnly ? "" : `${clothes(kind, person.color)}
+    <rect x="19" y="54" width="42" height="34" rx="15" fill="url(#ab-cyl)"/>
+    <rect x="19" y="54" width="42" height="34" rx="15" fill="url(#ab-top)"/>
+    <ellipse cx="40" cy="56.5" rx="12" ry="3.6" fill="#000" opacity=".22" filter="url(#ab-soft)"/>
+    ${[27, 53].map((x) => `<circle cx="${x}" cy="84" r="4.6" fill="${skin}"/><circle cx="${x}" cy="84" r="4.6" fill="url(#ab-sph)"/>`).join("")}`;
   const viewBox = headOnly ? "18 12 44 44" : "0 6 80 84";
   return `<svg class="char" viewBox="${viewBox}" aria-hidden="true" focusable="false">
-    ${chairBack}${longBack}${headOnly ? "" : clothes(kind, person.color)}
-    ${face(chair ? "pragmatist" : person.stance, skin)}${hairPath(hairStyle, hair)}${glasses}
+    ${LIGHT}${chairBack}${longBack}${body}
+    ${face(chair ? "pragmatist" : person.stance, skin)}${hairPath(hairStyle, hair)}${hairPath(hairStyle, "url(#ab-sph)")}
+    ${hairStyle === 4 ? "" : `<path d="M30 22q8-5 17-1" stroke="#fff" stroke-width="1.6" fill="none" stroke-linecap="round" opacity=".35"/>`}${glasses}
   </svg>`;
 }
 
@@ -129,7 +166,9 @@ function props(seat, i, color) {
   const paper = `<rect x="${x - 12}" y="${y - 14}" width="22" height="28" rx="2" fill="#fff" transform="rotate(${dir * (6 + i * 3)} ${x} ${y})"/>
     <path d="M${x - 7} ${y - 6}h12M${x - 7} ${y - 1}h12M${x - 7} ${y + 4}h8" stroke="#cbd5e1" stroke-width="1.6" transform="rotate(${dir * (6 + i * 3)} ${x} ${y})"/>`;
   const mx = x + dir * 22, my = y + 16;
-  const mug = `<circle cx="${mx}" cy="${my}" r="6.5" fill="${color}"/><circle cx="${mx}" cy="${my}" r="4.2" fill="#4a2c1d"/>`;
+  const mug = `<ellipse cx="${mx + 1.5}" cy="${my + 3}" rx="7" ry="5" fill="#000" opacity=".22"/>
+    <circle cx="${mx}" cy="${my}" r="6.5" fill="${color}"/><circle cx="${mx}" cy="${my}" r="6.5" fill="url(#sheen)"/>
+    <circle cx="${mx}" cy="${my}" r="4.2" fill="#4a2c1d"/><circle cx="${mx - 1.4}" cy="${my - 1.4}" r="1.2" fill="#fff" opacity=".35"/>`;
   return paper + mug;
 }
 
@@ -145,6 +184,11 @@ export function boardroom(entry, { chatCounts = {} } = {}) {
       <pattern id="tiles" width="40" height="40" patternUnits="userSpaceOnUse">
         <rect width="40" height="40" fill="var(--room-floor)"/><path d="M0 0h20v20H0zM20 20h20v20H20z" fill="var(--room-floor-2)"/>
       </pattern>
+      <linearGradient id="sheen" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stop-color="#fff" stop-opacity=".22"/><stop offset=".35" stop-color="#fff" stop-opacity=".04"/>
+        <stop offset=".7" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".2"/>
+      </linearGradient>
+      <filter id="room-soft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="5"/></filter>
       <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7cc4f4"/><stop offset="1" stop-color="#cdebff"/></linearGradient>
     </defs>
     <rect width="${W}" height="${H}" fill="url(#tiles)"/>
@@ -167,8 +211,10 @@ export function boardroom(entry, { chatCounts = {} } = {}) {
     </svg>
     <text x="321" y="54" text-anchor="middle" font-size="4.6" font-weight="700" fill="#c8a860" letter-spacing=".6">LAT</text>
     <ellipse cx="180" cy="262" rx="140" ry="178" fill="var(--rug)" opacity=".55"/>
-    <rect x="114" y="132" width="132" height="264" rx="26" fill="var(--wood-edge)"/>
+    <rect x="108" y="138" width="144" height="268" rx="30" fill="#000" opacity=".22" filter="url(#room-soft)"/>
+    <rect x="114" y="134" width="132" height="264" rx="26" fill="var(--wood-edge)"/>
     <rect x="114" y="124" width="132" height="264" rx="26" fill="var(--wood)"/>
+    <rect x="114" y="124" width="132" height="264" rx="26" fill="url(#sheen)"/>
     <rect x="124" y="134" width="112" height="244" rx="20" fill="none" stroke="var(--wood-edge)" stroke-width="1.5" opacity=".35"/>
     <rect x="160" y="142" width="40" height="26" rx="3" fill="#334155"/><rect x="163" y="145" width="34" height="19" rx="2" fill="#93c5fd"/>
     <rect x="198" y="150" width="20" height="5" rx="2.5" fill="#78350f" transform="rotate(-25 208 152)"/>
@@ -177,8 +223,10 @@ export function boardroom(entry, { chatCounts = {} } = {}) {
     <circle cx="180" cy="236" r="7" fill="#22c55e"/><circle cx="174" cy="240" r="5" fill="#16a34a"/><circle cx="186" cy="240" r="5" fill="#16a34a"/>
     ${layout.map((s, i) => props(s, i, advisors[i].color)).join("")}
     <rect x="166" y="352" width="28" height="22" rx="2" fill="#fff"/><path d="M171 359h18M171 364h14" stroke="#cbd5e1" stroke-width="1.6"/>
+    <ellipse cx="336" cy="450" rx="16" ry="5" fill="#000" opacity=".2"/>
+    <rect x="322" y="426" width="24" height="22" rx="4" fill="#b45309"/><rect x="322" y="426" width="24" height="22" rx="4" fill="url(#sheen)"/>
     <circle cx="334" cy="420" r="15" fill="#15803d"/><circle cx="324" cy="410" r="10" fill="#22c55e"/><circle cx="342" cy="406" r="9" fill="#16a34a"/>
-    <rect x="322" y="426" width="24" height="22" rx="4" fill="#b45309"/>
+    <circle cx="334" cy="420" r="15" fill="url(#sheen)"/><circle cx="324" cy="410" r="10" fill="url(#sheen)"/><circle cx="342" cy="406" r="9" fill="url(#sheen)"/>
   </svg>`;
 
   const seat = (s, a, i) => {

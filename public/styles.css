@@ -229,7 +229,7 @@ dialog::backdrop { background: rgb(0 0 0 / 45%); }
   background: none; border: 0; padding: 0; cursor: pointer; text-decoration: none; color: var(--text);
   -webkit-tap-highlight-color: transparent;
 }
-.seat .char { width: 100%; height: auto; overflow: visible; animation: bob 3.2s ease-in-out var(--d, 0s) infinite; transition: transform .15s ease; }
+.seat .char { width: 100%; height: auto; overflow: visible; filter: drop-shadow(0 3px 2px rgb(0 0 0 / 22%)); animation: bob 3.2s ease-in-out var(--d, 0s) infinite; transition: transform .15s ease; }
 .seat-right .char { transform: scaleX(-1); animation-name: bob-flip; }
 .seat:hover .char, .seat:focus-visible .char { filter: drop-shadow(0 0 0 var(--c)) drop-shadow(0 4px 6px rgb(0 0 0 / 25%)); }
 .seat:active .char { transform: scale(.94); }
@@ -246,7 +246,7 @@ dialog::backdrop { background: rgb(0 0 0 / 45%); }
 .seat-head .nameplate { border-color: var(--gold); background: var(--navy); color: #fff; }
 .seat-head .nameplate span { color: var(--lat-gold); }
 .seat-foot { width: 20%; cursor: default; }
-.you-chair { display: block; width: 62%; aspect-ratio: 1.1; border-radius: 14px 14px 10px 10px; background: var(--chair); opacity: .85; box-shadow: inset 0 -8px 0 rgb(0 0 0 / 20%); }
+.you-chair { display: block; width: 62%; aspect-ratio: 1.1; border-radius: 14px 14px 10px 10px; background: linear-gradient(90deg, rgb(0 0 0 / 22%), rgb(255 255 255 / 14%) 30%, transparent 55%, rgb(0 0 0 / 28%)), var(--chair); opacity: .9; box-shadow: inset 0 -8px 0 rgb(0 0 0 / 22%), inset 0 3px 0 rgb(255 255 255 / 12%), 0 4px 6px rgb(0 0 0 / 22%); }
 .seat-foot .nameplate { margin-top: 4px; border-style: dashed; }
 .bubble {
   position: absolute; top: -2%; right: -2%; z-index: 1; min-width: 26px; height: 24px; padding: 0 7px;
