@@ -502,5 +502,5 @@ addEventListener("offline", syncOnline);
 syncOnline();
 
 if ("serviceWorker" in navigator) {
-  addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch((e) => console.warn("SW", e)));
+  addEventListener("load", () => navigator.serviceWorker.register("/sw.js", { updateViaCache: "none" }).catch((e) => console.warn("SW", e)));
 }

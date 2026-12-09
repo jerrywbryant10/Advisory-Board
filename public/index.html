@@ -48,6 +48,20 @@
     </form>
   </dialog>
 
+  <script>
+    // After a deploy, the new service worker takes over this page. Reload once so the
+    // page isn't a mix of old cached files and new ones.
+    if ("serviceWorker" in navigator && navigator.serviceWorker.controller) {
+      navigator.serviceWorker.addEventListener("controllerchange", () => {
+        try {
+          const last = Number(sessionStorage.getItem("ab.swReload") || 0);
+          if (Date.now() - last < 10000) return;
+          sessionStorage.setItem("ab.swReload", String(Date.now()));
+        } catch {}
+        location.reload();
+      });
+    }
+  </script>
   <script src="/app.js" type="module"></script>
 </body>
 </html>

@@ -1,5 +1,5 @@
-// Service worker: app shell offline, never caches API calls.
-const VERSION = "ab-v4";
+// Service worker: network first, app shell from cache when offline, never caches API calls.
+const VERSION = "ab-v5";
 const SHELL = [
   "/",
   "/index.html",
@@ -30,30 +30,18 @@ self.addEventListener("fetch", (e) => {
   const url = new URL(req.url);
   if (req.method !== "GET" || url.origin !== location.origin || url.pathname.startsWith("/api/") || url.pathname.startsWith("/.netlify/")) return;
 
-  // Pages: network first so deploys show up, cached shell when offline.
-  if (req.mode === "navigate") {
-    e.respondWith(
-      fetch(req)
-        .then((res) => {
-          const copy = res.clone();
-          caches.open(VERSION).then((c) => c.put("/index.html", copy));
-          return res;
-        })
-        .catch(() => caches.match("/index.html")),
-    );
-    return;
-  }
-
-  // Assets: stale-while-revalidate.
+  // Everything (pages and app files): network first, so a new deploy shows up on the next
+  // load instead of one visit late. The cache is only the offline fallback.
   e.respondWith(
-    caches.match(req).then((cached) => {
-      const fresh = fetch(req)
-        .then((res) => {
-          if (res.ok) caches.open(VERSION).then((c) => c.put(req, res.clone()));
-          return res;
-        })
-        .catch(() => cached);
-      return cached || fresh;
-    }),
+    fetch(req)
+      .then((res) => {
+        if (res.ok) {
+          const copy = res.clone();
+          const key = req.mode === "navigate" ? "/index.html" : req;
+          caches.open(VERSION).then((c) => c.put(key, copy));
+        }
+        return res;
+      })
+      .catch(() => caches.match(req.mode === "navigate" ? "/index.html" : req)),
   );
 });
