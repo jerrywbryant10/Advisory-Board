@@ -1,5 +1,5 @@
 // Advisory Board — client. No build step: plain ES modules.
-import { boardroom, character } from "./boardroom.js";
+import { boardroom, character, shortTitle, HAIR_STYLES, hairLabel, hairOf } from "./boardroom.js";
 import { shareUrl, readShare } from "./share.js";
 
 // LAT brand pieces: the "network" line art from the LAT deck, and the footer.
@@ -211,7 +211,8 @@ function viewBoard(entry) {
             ${face(a)}
             <div><h3>${esc(a.name)}</h3><div class="role">${esc(a.role)}</div></div>
           </header>
-          <div><span class="tag">${esc(a.stance)}</span></div>
+          <div class="row" style="justify-content:flex-start"><span class="tag">${esc(a.stance)}</span>
+            <button type="button" class="restyle" data-restyle="${esc(a.id)}" aria-label="Change ${esc(firstName(a.name))}'s look">Change look</button></div>
           <p class="small muted" style="margin:0">${esc(a.why_on_panel)}</p>
           <blockquote>${md(a.opening_take)}</blockquote>
           <a class="btn ${n ? "ghost" : ""}" href="#/b/${entry.id}/${a.id}">${n ? `Continue with ${esc(firstName(a.name))} (${n})` : `Talk to ${esc(firstName(a.name))}`}</a>
@@ -225,7 +226,7 @@ function viewBoard(entry) {
           <p>${esc(board.scenario_summary)}</p>
           <p class="small muted" style="margin:0">On the table:</p>
           <ol class="agenda">${board.key_risks.map((r) => `<li>${esc(r)}</li>`).join("")}</ol>
-          <p class="small muted">Around the table: ${board.advisors.map((a) => `${esc(a.name)} (${esc(a.stance)})`).join(", ")}.</p>
+          <p class="small muted">Around the table: ${board.advisors.map((a) => `${esc(a.name)}, ${esc(shortTitle(a))}`).join("; ")}.</p>
           <button class="btn">Back to the table</button>
         </form>
       </dialog>
@@ -251,6 +252,20 @@ function viewBoard(entry) {
     </section>`;
   $("#chairSeat").onclick = () => $("#agenda").showModal();
   wireShare(entry);
+  // Change look: cycle an advisor's hairstyle and keep it on this device (and in share links).
+  app.querySelectorAll("[data-restyle]").forEach((btn) => {
+    btn.onclick = () => {
+      const fresh = store.get(entry.id) ?? entry;
+      const a = fresh.board.advisors.find((x) => x.id === btn.dataset.restyle);
+      if (!a) return;
+      a.hair = HAIR_STYLES[(HAIR_STYLES.indexOf(hairOf(a)) + 1) % HAIR_STYLES.length];
+      store.put(fresh);
+      viewBoard(fresh);
+      const again = app.querySelector(`[data-restyle="${CSS.escape(a.id)}"]`);
+      again?.focus({ preventScroll: true });
+      toast(`${firstName(a.name)}: ${hairLabel(a.hair)}`);
+    };
+  });
   $("#deleteBoard").onclick = () => {
     if (!confirm("Delete this board and its chats from this device?")) return;
     store.save(store.all().filter((b) => b.id !== entry.id));

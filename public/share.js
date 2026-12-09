@@ -5,6 +5,7 @@
 const MAX_URL = 16000; // stays well inside what messaging apps and browsers handle
 const STANCES = ["champion", "skeptic", "pragmatist", "devil's advocate"];
 const PALETTE = ["#2563eb", "#0d9488", "#c2410c", "#7c3aed"];
+const HAIRS = ["long", "bob", "ponytail", "bun", "curly", "side_part", "short"];
 
 const canZip = typeof CompressionStream === "function" && typeof DecompressionStream === "function";
 
@@ -80,6 +81,8 @@ function cleanBoard(b) {
       suggested_questions: strs(a.suggested_questions, 6, 300),
       evidence_focus: strs(a.evidence_focus, 10, 120),
       color: /^#[0-9a-fA-F]{6}$/.test(a.color) ? a.color : PALETTE[i % PALETTE.length],
+      ...(typeof a.short_title === "string" && a.short_title.trim() ? { short_title: a.short_title.trim().slice(0, 40) } : {}),
+      ...(HAIRS.includes(a.hair) ? { hair: a.hair } : {}),
     };
   });
   need(advisors.length > 0);

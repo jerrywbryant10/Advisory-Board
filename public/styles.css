@@ -275,7 +275,10 @@ dialog::backdrop { background: rgb(0 0 0 / 45%); }
   padding: 3px 8px; font-size: clamp(11px, 3.3cqi, 14px); box-shadow: 0 2px 0 rgb(0 0 0 / 12%); white-space: nowrap; position: relative;
 }
 .nameplate strong { font-size: 1em; }
-.nameplate span { font-size: .78em; color: var(--muted); text-transform: capitalize; }
+.nameplate span {
+  font-size: .74em; color: var(--muted); white-space: normal; text-align: center; max-width: 9.5em; line-height: 1.15;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
 .seat-head { width: 21%; }
 .seat-head .nameplate { border-color: var(--gold); background: var(--navy); color: #fff; }
 .seat-head .nameplate span { color: var(--lat-gold); }
@@ -340,3 +343,8 @@ dialog { max-height: 88dvh; }
   animation: toast-in .25s ease-out;
 }
 @keyframes toast-in { from { opacity: 0; transform: translate(-50%, 8px); } }
+.restyle {
+  min-height: 32px; padding: 4px 10px; border-radius: 999px; border: 1px dashed var(--border); background: none;
+  color: var(--accent); font-size: 13px; font-weight: 600; cursor: pointer;
+}
+.restyle:hover { border-color: var(--accent); }

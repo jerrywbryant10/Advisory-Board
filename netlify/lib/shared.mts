@@ -60,6 +60,10 @@ export interface Advisor {
   suggested_questions: string[];
   evidence_focus: string[];
   color: string;
+  /** Nameplate title, e.g. "Chief Nursing Officer". Older boards don't have it. */
+  short_title?: string;
+  /** Avatar hairstyle; see HAIR_STYLES in public/boardroom.js. Older boards don't have it. */
+  hair?: string;
 }
 
 export interface Board {

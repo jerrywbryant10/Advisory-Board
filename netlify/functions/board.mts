@@ -4,6 +4,8 @@ import type { Config } from "@netlify/functions";
 import { anthropic, checkAccess, errorResponse, FALLBACK_BETA, HttpError, MODEL, readJSON, type Board } from "../lib/shared.mts";
 
 const PALETTE = ["#2563eb", "#0d9488", "#c2410c", "#7c3aed"];
+// Must match HAIR_STYLES in public/boardroom.js.
+const HAIR_STYLES = ["long", "bob", "ponytail", "bun", "curly", "side_part", "short"] as const;
 
 const BOARD_SCHEMA = {
   type: "object",
@@ -19,9 +21,10 @@ const BOARD_SCHEMA = {
       items: {
         type: "object",
         additionalProperties: false,
-        required: ["name", "role", "organization_type", "expertise", "stance", "why_on_panel", "opening_take", "suggested_questions", "evidence_focus"],
+        required: ["name", "short_title", "role", "organization_type", "expertise", "stance", "why_on_panel", "opening_take", "suggested_questions", "evidence_focus", "hair"],
         properties: {
           name: { type: "string", description: "Fictional full name" },
+          short_title: { type: "string", description: "Nameplate title, 2-4 words, no organization, e.g. 'Chief Nursing Officer', 'Regulatory Attorney', 'Former CFO'" },
           role: { type: "string", description: "Job title, e.g. 'Former CFO, regional health system'" },
           organization_type: { type: "string" },
           expertise: { type: "array", items: { type: "string" }, description: "3-4 short areas of expertise" },
@@ -33,6 +36,11 @@ const BOARD_SCHEMA = {
             type: "array",
             items: { type: "string", enum: ["federal_register", "cfr", "pubmed", "clinical_trials", "openfda", "npi_registry", "gov_web"] },
             description: "Official sources this advisor leans on",
+          },
+          hair: {
+            type: "string",
+            enum: [...HAIR_STYLES],
+            description: "Hairstyle for this advisor's cartoon avatar, fitting the person you imagined",
           },
         },
       },
@@ -49,7 +57,8 @@ Rules:
 - Make each advisor concrete and senior, with a distinct lens. Names are fictional; never use real people.
 - Opening takes name a specific mechanism (a payment rule, a workflow, a market dynamic), not generic encouragement.
 - If the scenario is vague, infer the most plausible US healthcare context and say what you assumed in scenario_summary.
-- Write in plain, direct language suitable for reading on a phone.`;
+- Write in plain, direct language suitable for reading on a phone.
+- Each advisor appears as a cartoon character at a boardroom table: give a short nameplate title (short_title) and pick a hairstyle (hair) that fits the person you imagined.`;
 
 export default async (req: Request) => {
   try {
@@ -80,6 +89,8 @@ export default async (req: Request) => {
       ...a,
       id: `a${i + 1}-${a.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}`,
       color: PALETTE[i % PALETTE.length],
+      short_title: typeof a.short_title === "string" ? a.short_title.trim().slice(0, 40) : undefined,
+      hair: HAIR_STYLES.includes(a.hair as (typeof HAIR_STYLES)[number]) ? a.hair : undefined,
     }));
     return Response.json(board);
   } catch (err) {

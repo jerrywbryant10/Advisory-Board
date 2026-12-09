@@ -42,19 +42,68 @@ function outfit(role = "", name = "") {
   return "badge";
 }
 
-function hairPath(style, color) {
+/**
+ * Hairstyles. Every style is a full head of hair that covers the crown and the sides
+ * down to the ears. `back` is drawn behind the head and shoulders, `front` over the head.
+ * The board generator picks one per advisor; "Change look" on a card cycles them.
+ */
+export const HAIR_STYLES = ["long", "bob", "ponytail", "bun", "curly", "side_part", "short"];
+const HAIR_LABELS = { long: "Long", bob: "Bob", ponytail: "Ponytail", bun: "Bun", curly: "Curly", side_part: "Side part", short: "Short" };
+export const hairLabel = (k) => HAIR_LABELS[k] ?? k;
+
+function hairShapes(style) {
   switch (style) {
-    case 0: // short crop
-      return `<path d="M23 34c0-11 8-18 17-18s17 7 17 18c-3-6-9-9-17-9s-14 3-17 9z" fill="${color}"/>`;
-    case 1: // side part with fringe
-      return `<path d="M22 37c-1-13 8-21 18-21 11 0 19 8 18 21-4-8-10-11-15-11 1 3-1 5-5 6 1-2 0-4-2-5-6 1-11 4-14 10z" fill="${color}"/>`;
-    case 2: // top bun
-      return `<circle cx="40" cy="14" r="7" fill="${color}"/><path d="M23 35c0-11 8-18 17-18s17 7 17 18c-4-7-10-10-17-10s-13 3-17 10z" fill="${color}"/>`;
-    case 3: // long hair (drawn behind the head too)
-      return `<path d="M21 36c0-13 8-20 19-20s19 7 19 20c-4-8-11-11-19-11s-15 3-19 11z" fill="${color}"/>`;
-    default: // receding, sides only
-      return `<path d="M23 38c0-5 1-8 3-10l2 8zM57 38c0-5-1-8-3-10l-2 8z" fill="${color}"/>`;
+    case "short":
+      return { front: "M22.5 37C20.5 22 29 16.5 40 16.5S59.5 22 57.5 37C56 31 54 27.5 50.5 26.5 45 28 35 28 29.5 26.5 26 27.5 24 31 22.5 37Z" };
+    case "side_part":
+      return { front: "M22 39C19.5 21.5 29.5 15.5 41 15.5S60.5 22 58 39C57 32 55 28 52 26.5 46.5 26.5 40 28 32.5 32 34.5 29 35.5 27 35.5 25.5 29.5 27 25 31.5 22 39Z" };
+    case "curly":
+      return { curls: [[25.5, 31, 6], [30.5, 23.5, 6.5], [40, 20, 7.5], [49.5, 23.5, 6.5], [54.5, 31, 6], [23, 38, 4.6], [57, 38, 4.6], [35, 21, 5], [45, 21, 5]] };
+    case "bun":
+      return { bun: true, front: "M22 38.5C20 22 29.5 16.5 40 16.5S60 22 58 38.5C56.5 31 52.5 26 40 26S23.5 31 22 38.5Z" };
+    case "ponytail":
+      return { tail: true, front: "M22 38.5C20 22 29.5 16.5 40 16.5S60 22 58 38.5C56.5 31 52.5 26 40 26S23.5 31 22 38.5Z" };
+    case "bob":
+      return {
+        back: "M19.5 31C18.5 43 19.5 51 22.5 56H57.5C60.5 51 61.5 43 60.5 31Z",
+        front: "M21.5 46C19 23 29 15.5 40 15.5S61 23 58.5 46C57.5 39.5 57 34 55.5 30.5 50 29.5 30 29.5 24.5 30.5 23 34 22.5 39.5 21.5 46Z",
+      };
+    case "long":
+      return {
+        back: "M18.5 33C16.5 50 17 63 21 70H59C63 63 63.5 50 61.5 33Z",
+        front: "M21.5 46C19 22.5 29 15.5 40 15.5S61 22.5 58.5 46C57.5 37 55 29.5 49.5 26 45.5 26.5 42.5 28 40 31 37.5 28 34.5 26.5 30.5 26 25 29.5 22.5 37 21.5 46Z",
+        strands: true,
+      };
+    default: // "receding": the Chair's distinguished look, never given to advisors
+      return { front: "M22.5 39C22 33 23 29.5 25.5 27.5L28 36ZM57.5 39C58 33 57 29.5 54.5 27.5L52 36Z" };
   }
+}
+
+/** Layers for one hairstyle: [behind the body, over the head]. */
+function hairLayers(style, color) {
+  const sh = hairShapes(style);
+  const shade = (d) => `<path d="${d}" fill="${color}"/><path d="${d}" fill="url(#ab-sph)"/>`;
+  let back = "", front = "";
+  if (sh.back) back += `<path d="${sh.back}" fill="${color}"/><path d="${sh.back}" fill="#000" opacity=".2"/>`;
+  if (sh.tail) back += `<path d="M53 30C64 31 66 46 60 60 57 52 56 42 53 36Z" fill="${color}"/><path d="M53 30C64 31 66 46 60 60 57 52 56 42 53 36Z" fill="#000" opacity=".18"/>`;
+  if (sh.bun) front += `<circle cx="40" cy="14.5" r="7.5" fill="${color}"/><circle cx="40" cy="14.5" r="7.5" fill="url(#ab-sph)"/>`;
+  if (sh.curls) front += sh.curls.map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${color}"/><circle cx="${x}" cy="${y}" r="${r}" fill="url(#ab-sph)"/>`).join("");
+  if (sh.front) front += shade(sh.front);
+  if (sh.strands) front += `<path d="M21.5 46C21 52 22 57 24.5 61L28 60C26 55 25 50 25.5 44ZM58.5 46C59 52 58 57 55.5 61L52 60C54 55 55 50 54.5 44Z" fill="${color}"/>`;
+  if (sh.tail) front += `<rect x="52" y="29" width="4" height="5" rx="1.5" fill="#c8a860" transform="rotate(-20 54 31)"/>`;
+  if (style !== "receding" && style !== "curly") front += `<path d="M30.5 21.5q8-5 17-1" stroke="#fff" stroke-width="1.6" fill="none" stroke-linecap="round" opacity=".3"/>`;
+  return [back, front];
+}
+
+/** The hairstyle an advisor is drawn with: their saved choice, else one picked from their name. */
+export function hairOf(person) {
+  return HAIR_STYLES.includes(person.hair) ? person.hair : HAIR_STYLES[(hash(person.name) >>> 3) % HAIR_STYLES.length];
+}
+
+/** The short title shown on a nameplate, e.g. "Chief Nursing Officer". */
+export function shortTitle(a) {
+  const t = (typeof a.short_title === "string" && a.short_title.trim()) || String(a.role ?? "").split(/[,;(]| at | for /)[0].trim();
+  return t.length > 34 ? t.slice(0, 33).replace(/\s+\S*$/, "") + "…" : t;
 }
 
 function face(stance, skin) {
@@ -109,21 +158,19 @@ function clothes(kind, color) {
 
 /**
  * An original cartoon person. headOnly crops to the face for small avatars.
- * person: { name, role, stance, color }
+ * person: { name, role, stance, color, hair? }
  */
 export function character(person, { headOnly = false, chair = false } = {}) {
   const h = hash(person.name);
   const skin = SKIN[h % SKIN.length];
-  const hairStyle = chair ? 4 : (h >> 3) % 4;
-  const hair = chair ? "#c7ccd1" : HAIR[(h >> 7) % HAIR.length];
+  const hairStyle = chair ? "receding" : hairOf(person);
+  const hair = chair ? "#c7ccd1" : HAIR[(h >>> 7) % HAIR.length];
   const kind = chair ? "chair" : outfit(person.role, person.name);
-  const glasses = chair || kind === "lawyer" || (h >> 11) % 4 === 0
+  const glasses = chair || kind === "lawyer" || (h >>> 11) % 4 === 0
     ? `<g stroke="#1f2328" stroke-width="1.4"><circle cx="34" cy="37" r="4.4" fill="#fff" fill-opacity=".12"/><circle cx="46" cy="37" r="4.4" fill="#fff" fill-opacity=".12"/><path d="M38.4 37h3.2" fill="none"/></g>
        <path d="M31.5 34.5l2-1.5M43.5 34.5l2-1.5" stroke="#fff" stroke-width="1" stroke-linecap="round" opacity=".7"/>`
     : "";
-  const longBack = hairStyle === 3
-    ? `<path d="M22 36c-2 12 0 22 5 24h26c5-2 7-12 5-24z" fill="${hair}"/><path d="M22 36c-2 12 0 22 5 24h26c5-2 7-12 5-24z" fill="#000" opacity=".22"/>`
-    : "";
+  const [hairBack, hairFront] = hairLayers(hairStyle, hair);
   const chairBack = headOnly ? "" : `
     <rect x="12" y="31" width="56" height="52" rx="12" fill="#000" opacity=".28"/>
     <rect x="12" y="28" width="56" height="52" rx="12" fill="var(--chair)"/>
@@ -137,9 +184,8 @@ export function character(person, { headOnly = false, chair = false } = {}) {
     ${[27, 53].map((x) => `<circle cx="${x}" cy="84" r="4.6" fill="${skin}"/><circle cx="${x}" cy="84" r="4.6" fill="url(#ab-sph)"/>`).join("")}`;
   const viewBox = headOnly ? "18 12 44 44" : "0 6 80 84";
   return `<svg class="char" viewBox="${viewBox}" aria-hidden="true" focusable="false">
-    ${LIGHT}${chairBack}${longBack}${body}
-    ${face(chair ? "pragmatist" : person.stance, skin)}${hairPath(hairStyle, hair)}${hairPath(hairStyle, "url(#ab-sph)")}
-    ${hairStyle === 4 ? "" : `<path d="M30 22q8-5 17-1" stroke="#fff" stroke-width="1.6" fill="none" stroke-linecap="round" opacity=".35"/>`}${glasses}
+    ${LIGHT}${chairBack}${hairBack}${body}
+    ${face(chair ? "pragmatist" : person.stance, skin)}${hairFront}${glasses}
   </svg>`;
 }
 
@@ -255,7 +301,7 @@ export function boardroom(entry, { chatCounts = {} } = {}) {
         aria-label="Talk to ${esc(a.name)}, ${esc(a.role)}${n ? `, ${n} messages so far` : ""}">
       ${n ? `<span class="bubble" aria-hidden="true">${n}</span>` : ""}
       ${character(a)}
-      <span class="nameplate"><strong>${esc(a.name.replace(/^(dr|mr|ms|mrs)\.?\s+/i, "").split(" ")[0])}</strong><span>${esc(a.stance)}</span></span>
+      <span class="nameplate"><strong>${esc(a.name.replace(/^(dr|mr|ms|mrs)\.?\s+/i, "").split(" ")[0])}</strong><span>${esc(shortTitle(a))}</span></span>
     </a>`;
   };
 
@@ -271,7 +317,7 @@ export function boardroom(entry, { chatCounts = {} } = {}) {
       <span class="bill plant" style="left:${fx(334)};top:${fy(446)}">${plant}</span>
       <button class="seat seat-head" id="chairSeat" type="button" style="left:50%;top:${fy(112)};--c:#b08d4c;--d:0s" aria-label="The Chair: open today's agenda">
         ${character(chairPerson, { chair: true })}
-        <span class="nameplate"><strong>The Chair</strong><span>agenda</span></span>
+        <span class="nameplate"><strong>The Chair</strong><span>Board Chair</span></span>
       </button>
       ${layout.map((s, i) => seat(s, advisors[i], i)).join("")}
       <div class="seat seat-foot" style="left:50%;top:${fy(452)}" aria-hidden="true">
