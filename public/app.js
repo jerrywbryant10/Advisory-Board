@@ -202,6 +202,7 @@ function viewBoard(entry) {
       <p class="room-hint small muted">Tap a board member to talk. Tap the Chair for the agenda.</p>
       <p>${esc(board.scenario_summary)}</p>
       <div class="risks" aria-label="Risks to pressure-test">${board.key_risks.map((r) => `<span>${esc(r)}</span>`).join("")}</div>
+      <details class="card" style="margin-top:20px"><summary class="small muted">Your original scenario</summary><p style="white-space:pre-wrap">${esc(entry.scenario)}</p></details>
       <h2 style="margin-top:24px">Meet the board</h2>
       <div class="advisors">${board.advisors.map((a) => {
         const n = (entry.chats[a.id] ?? []).filter((m) => m.role === "user").length;
@@ -218,7 +219,6 @@ function viewBoard(entry) {
           <a class="btn ${n ? "ghost" : ""}" href="#/b/${entry.id}/${a.id}">${n ? `Continue with ${esc(firstName(a.name))} (${n})` : `Talk to ${esc(firstName(a.name))}`}</a>
         </article>`;
       }).join("")}</div>
-      <details class="card" style="margin-top:16px"><summary class="small muted">Your original scenario</summary><p style="white-space:pre-wrap">${esc(entry.scenario)}</p></details>
       <dialog id="agenda" aria-labelledby="agendaTitle">
         <form method="dialog" class="sheet">
           <p class="tag" style="align-self:flex-start">The Chair</p>
