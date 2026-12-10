@@ -199,7 +199,7 @@ function viewBoard(entry) {
     <section>
       <h1 class="board-title">${esc(board.title)}</h1>
       ${boardroom(entry, { chatCounts })}
-      <p class="room-hint small muted">Tap a board member to talk. Tap the Chair for the agenda.</p>
+      <p class="room-hint small muted">Tap a board member to talk. Tap Colonel Grant for the agenda and her verdict.</p>
       <p>${esc(board.scenario_summary)}</p>
       <div class="risks" aria-label="Risks to pressure-test">${board.key_risks.map((r) => `<span>${esc(r)}</span>`).join("")}</div>
       <details class="card" style="margin-top:20px"><summary class="small muted">Your original scenario</summary><p style="white-space:pre-wrap">${esc(entry.scenario)}</p></details>
@@ -210,7 +210,7 @@ function viewBoard(entry) {
         <article class="card advisor" style="--c:${esc(a.color)}">
           <header>
             ${face(a)}
-            <div><h3>${esc(a.name)}</h3><div class="role">${esc(a.role)}</div></div>
+            <div><h3>${esc(a.name)}</h3><div class="role">${esc(a.role)}</div>${a.military ? `<div class="vet">★ ${esc(a.military)}</div>` : ""}</div>
           </header>
           <div class="row" style="justify-content:flex-start"><span class="tag">${esc(a.stance)}</span>
             <button type="button" class="restyle" data-restyle="${esc(a.id)}" aria-label="Change ${esc(firstName(a.name))}'s look">Change look</button></div>
@@ -221,15 +221,19 @@ function viewBoard(entry) {
           <a class="btn ${n ? "ghost" : ""}" href="#/b/${entry.id}/${a.id}">${n ? `Continue with ${esc(firstName(a.name))} (${n})` : `Talk to ${esc(firstName(a.name))}`}</a>
         </article>`;
       }).join("")}</div>
+      <section class="card verdict" id="verdict" aria-labelledby="verdictTitle">${verdictHtml(entry)}</section>
       <dialog id="agenda" aria-labelledby="agendaTitle">
         <form method="dialog" class="sheet">
-          <p class="tag" style="align-self:flex-start">The Chair</p>
+          <p class="tag" style="align-self:flex-start">Colonel (Ret.) Evelyn Grant, Board Chair</p>
           <h2 id="agendaTitle" tabindex="-1" autofocus>Today's agenda: ${esc(board.title)}</h2>
           <p>${esc(board.scenario_summary)}</p>
           <p class="small muted" style="margin:0">On the table:</p>
           <ol class="agenda">${board.key_risks.map((r) => `<li>${esc(r)}</li>`).join("")}</ol>
           <p class="small muted">Around the table: ${board.advisors.map((a) => `${esc(a.name)}, ${esc(shortTitle(a))}`).join("; ")}.</p>
-          <button class="btn">Back to the table</button>
+          <div class="row">
+            <button class="btn ghost">Back to the table</button>
+            <button type="button" class="btn" id="agendaVerdict">${entry.verdict ? "See the verdict" : "Get the verdict"}</button>
+          </div>
         </form>
       </dialog>
       <dialog id="shareDlg" aria-labelledby="shareTitle">
@@ -253,6 +257,12 @@ function viewBoard(entry) {
       </div>
     </section>`;
   $("#chairSeat").onclick = () => $("#agenda").showModal();
+  $("#agendaVerdict").onclick = () => {
+    $("#agenda").close();
+    $("#verdict").scrollIntoView({ behavior: "smooth", block: "start" });
+    if (!(store.get(entry.id) ?? entry).verdict) $("#verdictGo")?.click();
+  };
+  wireVerdict(entry);
   wireShare(entry);
   // Change look: cycle an advisor's hairstyle and keep it on this device (and in share links).
   app.querySelectorAll("[data-restyle]").forEach((btn) => {
@@ -275,6 +285,58 @@ function viewBoard(entry) {
   };
 }
 
+// ------------------------------------------------------------ the Chair's verdict
+const CHAIR_FACE = `<div class="face" style="--c:#1f2a44" aria-hidden="true">${character({ name: "Evelyn Grant", role: "Board chair", stance: "pragmatist", color: "#1f2a44", military: "Army" }, { headOnly: true })}</div>`;
+const userTurns = (entry) => Object.values(entry.chats ?? {}).reduce((n, c) => n + c.filter((m) => m.role === "user").length, 0);
+
+function verdictHtml(entry, { busy = false, error = "" } = {}) {
+  const v = entry.verdict;
+  const head = `<header class="verdict-head">${CHAIR_FACE}<div><h2 id="verdictTitle">The Chair's verdict</h2><div class="small muted">Colonel (Ret.) Evelyn Grant</div></div></header>`;
+  const err = error ? `<p class="error">${esc(error)}</p>` : "";
+  if (busy) return `${head}<p class="verdict-busy" role="status">Colonel Grant is weighing the board…</p>`;
+  if (!v) {
+    return `${head}<p class="small muted" style="margin:0">When you've heard from the board, Colonel Grant closes the meeting: go, test first, or no-go, with your next three steps. Talk to a few advisors first for a sharper verdict.</p>
+      ${err}<button type="button" class="btn" id="verdictGo">Ask for the verdict</button>`;
+  }
+  const list = (items, tag = "ul") => items.length ? `<${tag}>${items.map((x) => `<li>${md(x)}</li>`).join("")}</${tag}>` : "";
+  const stale = userTurns(entry) !== v.turns;
+  const basis = v.advisors_talked_to ? `Based on your chats with ${v.advisors_talked_to} of ${entry.board.advisors.length} advisors` : "Based on first takes only";
+  return `${head}
+    <p class="decision decision-${esc(v.decision.replace(/\s+/g, "-"))}">${esc(v.decision)}</p>
+    <p class="verdict-headline">${esc(v.headline)}</p>
+    ${md(v.reasoning)}
+    ${v.agreements.length ? `<h4 class="card-label">Where the board agrees</h4>${list(v.agreements)}` : ""}
+    ${v.disagreements.length ? `<h4 class="card-label">Where they disagree</h4>${list(v.disagreements)}` : ""}
+    ${v.next_steps.length ? `<h4 class="card-label">Your next three steps</h4>${list(v.next_steps, "ol")}` : ""}
+    ${v.open_question ? `<h4 class="card-label">Answer this before you decide</h4><blockquote>${md(v.open_question)}</blockquote>` : ""}
+    <p class="small muted" style="margin:0">${basis} · ${esc(new Date(v.at).toLocaleDateString())}. A brainstorming verdict from an AI persona, not professional advice.</p>
+    ${err}<button type="button" class="btn ${stale ? "" : "ghost"}" id="verdictGo">${stale ? "Update the verdict with your latest chats" : "Ask again"}</button>`;
+}
+
+function wireVerdict(entry) {
+  const box = $("#verdict");
+  const go = async () => {
+    const fresh = store.get(entry.id) ?? entry;
+    if (!navigator.onLine) { box.innerHTML = verdictHtml(fresh, { error: "You're offline. Connect to get a verdict." }); return wire(); }
+    box.innerHTML = verdictHtml(fresh, { busy: true });
+    try {
+      const chats = Object.fromEntries(Object.entries(fresh.chats ?? {}).map(([id, c]) => [id, c.map(({ role, content }) => ({ role, content }))]));
+      const v = await api("/api/verdict", { board: fresh.board, chats });
+      const latest = store.get(entry.id) ?? fresh;
+      latest.verdict = { ...v, at: Date.now(), turns: userTurns(latest) };
+      store.put(latest);
+      box.innerHTML = verdictHtml(latest);
+      $("#verdictTitle").setAttribute("tabindex", "-1");
+      $("#verdictTitle").focus({ preventScroll: true });
+    } catch (err) {
+      box.innerHTML = verdictHtml(store.get(entry.id) ?? fresh, { error: err.message });
+    }
+    wire();
+  };
+  const wire = () => { const b = $("#verdictGo"); if (b) b.onclick = go; };
+  wire();
+}
+
 let activeRequest = null;
 
 function viewChat(entry, advisor) {
@@ -288,7 +350,7 @@ function viewChat(entry, advisor) {
       return `<a href="#/b/${entry.id}/${a.id}" style="--c:${esc(a.color)}" ${a.id === advisor.id ? 'aria-current="page"' : ""}>${avatar(a, "sm")}<span>${esc(firstName(a.name))}</span>${n ? `<span class="count">${n}</span>` : ""}</a>`;
     }).join("")}</nav>
     <div class="thread" id="thread" aria-live="polite">
-      <div class="intro">${avatar(advisor)}<div><strong>${esc(advisor.name)}</strong> <span class="tag">${esc(advisor.stance)}</span><div class="small muted">${esc(advisor.role)}</div></div></div>
+      <div class="intro">${avatar(advisor)}<div><strong>${esc(advisor.name)}</strong> <span class="tag">${esc(advisor.stance)}</span><div class="small muted">${esc(advisor.role)}</div>${advisor.military ? `<div class="vet">★ ${esc(advisor.military)}</div>` : ""}</div></div>
       <div class="msg assistant"><div class="body">${md(advisor.opening_take)}</div></div>
     </div>
     <div class="suggestions" id="suggestions"></div>
@@ -462,6 +524,7 @@ async function viewImport(payload) {
   if (mine) {
     // Same board already here: keep it, but take any advisor's chat that's longer in the link.
     for (const [aid, msgs] of Object.entries(shared.chats)) if (msgs.length > (mine.chats[aid]?.length ?? 0)) mine.chats[aid] = msgs;
+    if (shared.verdict && (!mine.verdict || shared.verdict.at > mine.verdict.at)) mine.verdict = shared.verdict;
     entry = mine;
   } else {
     entry = { ...shared, id: shared.id ?? uid() };

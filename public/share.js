@@ -45,7 +45,7 @@ async function unpack(payload) {
  */
 export async function shareUrl(entry, { withChats = true } = {}) {
   const base = `${location.origin}${location.pathname}#/s/`;
-  const body = { id: entry.id, createdAt: entry.createdAt, scenario: entry.scenario, board: entry.board };
+  const body = { id: entry.id, createdAt: entry.createdAt, scenario: entry.scenario, board: entry.board, ...(entry.verdict ? { verdict: entry.verdict } : {}) };
   if (withChats && Object.values(entry.chats ?? {}).some((c) => c.length)) {
     const url = base + (await pack({ ...body, chats: entry.chats }));
     if (url.length <= MAX_URL) return { url, withChats: true, droppedChats: false };
@@ -83,6 +83,8 @@ function cleanBoard(b) {
       color: /^#[0-9a-fA-F]{6}$/.test(a.color) ? a.color : PALETTE[i % PALETTE.length],
       ...(typeof a.short_title === "string" && a.short_title.trim() ? { short_title: a.short_title.trim().slice(0, 40) } : {}),
       ...(HAIRS.includes(a.hair) ? { hair: a.hair } : {}),
+      ...(typeof a.cast_id === "string" && /^[a-z0-9-]{1,40}$/.test(a.cast_id) ? { cast_id: a.cast_id } : {}),
+      ...(typeof a.military === "string" && a.military.trim() ? { military: a.military.trim().slice(0, 200) } : {}),
     };
   });
   need(advisors.length > 0);
@@ -118,6 +120,24 @@ function cleanChats(chats, ids) {
   return out;
 }
 
+const DECISIONS = ["go", "test first", "no-go"];
+function cleanVerdict(v, advisorCount) {
+  if (!v || typeof v !== "object" || !DECISIONS.includes(v.decision)) return undefined;
+  const n = Number.isInteger(v.advisors_talked_to) ? Math.min(Math.max(v.advisors_talked_to, 0), advisorCount) : 0;
+  return {
+    decision: v.decision,
+    headline: str(v.headline, 500),
+    reasoning: str(v.reasoning, 2000),
+    agreements: strs(v.agreements, 3, 600),
+    disagreements: strs(v.disagreements, 3, 600),
+    next_steps: strs(v.next_steps, 3, 600),
+    open_question: str(v.open_question, 600),
+    advisors_talked_to: n,
+    at: Number.isFinite(v.at) ? v.at : Date.now(),
+    turns: Number.isInteger(v.turns) && v.turns >= 0 ? v.turns : 0,
+  };
+}
+
 /** Decode and validate a #/s/ payload into a board entry. Throws on anything malformed. */
 export async function readShare(payload) {
   let data;
@@ -127,7 +147,10 @@ export async function readShare(payload) {
     const board = cleanBoard(data.board);
     const id = /^[a-z0-9]{6,24}$/.test(data.id) ? data.id : null;
     const createdAt = Number.isFinite(data.createdAt) ? data.createdAt : Date.now();
-    return { id, createdAt, scenario: str(data.scenario, 6000), board, chats: cleanChats(data.chats, board.advisors.map((a) => a.id)) };
+    const entry = { id, createdAt, scenario: str(data.scenario, 6000), board, chats: cleanChats(data.chats, board.advisors.map((a) => a.id)) };
+    const verdict = cleanVerdict(data.verdict, board.advisors.length);
+    if (verdict) entry.verdict = verdict;
+    return entry;
   } catch {
     throw new Error("This share link is damaged or incomplete.");
   }

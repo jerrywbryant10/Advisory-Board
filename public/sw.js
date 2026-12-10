@@ -1,5 +1,5 @@
 // Service worker: network first, app shell from cache when offline, never caches API calls.
-const VERSION = "ab-v6";
+const VERSION = "ab-v7";
 const SHELL = [
   "/",
   "/index.html",

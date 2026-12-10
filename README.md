@@ -14,6 +14,7 @@ You can install it to the home screen on a phone, tablet or computer. Saved boar
 phone / tablet / desktop (PWA, offline shell, boards saved on the device)
         │  POST /api/board  { scenario }            → board JSON (3–4 advisors)
         │  POST /api/chat   { board, advisor, msgs } → streamed answer + sources
+        │  POST /api/verdict { board, chats }         → the Chair's verdict JSON
         ▼
 Netlify Functions (netlify/functions/*.mts)
         │  Claude API (Anthropic SDK): structured output for the board,
@@ -25,7 +26,9 @@ Evidence tools (netlify/lib/evidence.mts): free, official, no API key needed
 | Path | What it is |
 |---|---|
 | `public/` | The PWA: `index.html`, `app.js` (no build step), `boardroom.js` (the illustrated room), `share.js` (share links), `styles.css`, `sw.js`, `manifest.webmanifest`, `icons/` |
-| `netlify/functions/board.mts` | Builds the board. Uses JSON-schema structured output so the panel always parses. |
+| `netlify/lib/cast.mts` | The standing cast: 30 fictional advisors (18 of them veterans) plus the Board Chair, Colonel (Ret.) Evelyn Grant. Each has a fixed title, stance, voice, signature question, blind spot and look. |
+| `netlify/functions/board.mts` | Builds the board by seating 3–4 advisors from the cast. Structured output with a dedicated veteran seat guarantees every board includes a veteran. |
+| `netlify/functions/verdict.mts` | The Chair's verdict: go, test first or no-go, with agreements, disagreements and three next steps, based on the first takes and the user's chats. |
 | `netlify/functions/chat.mts` | One advisor's reply, streamed as NDJSON. Runs up to 3 rounds of lookups, then answers within Netlify's 60-second streaming limit. |
 | `netlify/lib/evidence.mts` | The data-source tools and the list of allowed official domains. |
 | `scripts/` | `make-icons.py` (PNG icons), `mock-server.mjs` + `smoke-ui.cjs` (phone UI smoke test, no API key needed), `test-evidence.mts` (evidence fixture test) |

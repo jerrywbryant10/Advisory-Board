@@ -1,64 +1,90 @@
 // POST /api/board  { scenario }  ->  Board JSON
-// Reads a healthcare business scenario and assembles a 3-4 person advisory panel.
+// Reads a healthcare business scenario and seats 3-4 advisors from the standing cast (always one veteran).
 import type { Config } from "@netlify/functions";
-import { anthropic, checkAccess, errorResponse, FALLBACK_BETA, HttpError, MODEL, readJSON, type Board } from "../lib/shared.mts";
+import { CAST, CAST_BY_ID, rosterText, VETERAN_IDS } from "../lib/cast.mts";
+import { anthropic, checkAccess, errorResponse, FALLBACK_BETA, HttpError, MODEL, readJSON, type Advisor, type Board } from "../lib/shared.mts";
 
 const PALETTE = ["#2563eb", "#0d9488", "#c2410c", "#7c3aed"];
-// Must match HAIR_STYLES in public/boardroom.js.
-const HAIR_STYLES = ["long", "bob", "ponytail", "bun", "curly", "side_part", "short"] as const;
+const CAST_IDS = CAST.map((c) => c.id);
+const EVIDENCE = ["federal_register", "cfr", "pubmed", "clinical_trials", "openfda", "npi_registry", "gov_web"];
 
+const seatSchema = (ids: string[], who: string) => ({
+  type: "object",
+  additionalProperties: false,
+  required: ["cast_id", "why_on_panel", "opening_take", "suggested_questions", "evidence_focus"],
+  properties: {
+    cast_id: { type: "string", enum: ids, description: who },
+    why_on_panel: { type: "string", description: "One sentence: what this advisor will pressure-test in this scenario" },
+    opening_take: { type: "string", description: "2-3 sentence first reaction to this scenario, in their voice, with one pointed question" },
+    suggested_questions: { type: "array", items: { type: "string" }, description: "3 questions the user could ask this advisor" },
+    evidence_focus: { type: "array", items: { type: "string", enum: EVIDENCE }, description: "Official sources this advisor leans on" },
+  },
+});
+
+// The veteran seat is a separate field so every board structurally includes a veteran.
 const BOARD_SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["title", "scenario_summary", "key_risks", "advisors"],
+  required: ["title", "scenario_summary", "key_risks", "veteran_seat", "other_seats"],
   properties: {
     title: { type: "string", description: "A 3-7 word name for this scenario" },
     scenario_summary: { type: "string", description: "Two sentences restating the scenario and the decision at stake" },
     key_risks: { type: "array", items: { type: "string" }, description: "3-5 short phrases naming the risks the panel should pressure-test" },
-    advisors: {
-      type: "array",
-      description: "Exactly 3 or 4 advisors",
-      items: {
-        type: "object",
-        additionalProperties: false,
-        required: ["name", "short_title", "role", "organization_type", "expertise", "stance", "why_on_panel", "opening_take", "suggested_questions", "evidence_focus", "hair"],
-        properties: {
-          name: { type: "string", description: "Fictional full name" },
-          short_title: { type: "string", description: "Nameplate title, 2-4 words, no organization, e.g. 'Chief Nursing Officer', 'Regulatory Attorney', 'Former CFO'" },
-          role: { type: "string", description: "Job title, e.g. 'Former CFO, regional health system'" },
-          organization_type: { type: "string" },
-          expertise: { type: "array", items: { type: "string" }, description: "3-4 short areas of expertise" },
-          stance: { type: "string", enum: ["champion", "skeptic", "pragmatist", "devil's advocate"] },
-          why_on_panel: { type: "string", description: "One sentence: what this person will pressure-test" },
-          opening_take: { type: "string", description: "2-3 sentence first reaction, in their voice, with one pointed question" },
-          suggested_questions: { type: "array", items: { type: "string" }, description: "3 questions the user could ask this advisor" },
-          evidence_focus: {
-            type: "array",
-            items: { type: "string", enum: ["federal_register", "cfr", "pubmed", "clinical_trials", "openfda", "npi_registry", "gov_web"] },
-            description: "Official sources this advisor leans on",
-          },
-          hair: {
-            type: "string",
-            enum: [...HAIR_STYLES],
-            description: "Hairstyle for this advisor's cartoon avatar, fitting the person you imagined",
-          },
-        },
-      },
-    },
+    veteran_seat: seatSchema(VETERAN_IDS, "The roster veteran whose expertise best fits this scenario"),
+    other_seats: { type: "array", items: seatSchema(CAST_IDS, "A roster advisor, different from every other seat"), description: "2 or 3 more advisors, all different" },
   },
 } as const;
 
-const SYSTEM = `You assemble advisory boards that stress-test healthcare business ideas.
+const SYSTEM = `You convene advisory boards that stress-test healthcare business ideas. You pick the board from a standing roster of named advisors, then brief each one on the scenario.
 
-Given a scenario, pick the 3-4 perspectives that would most change the decision. Draw from roles such as: health-system CFO or revenue-cycle leader, payer/reimbursement strategist (Medicare, Medicaid, commercial), healthcare regulatory or compliance attorney (HIPAA, Stark/AKS, FDA, state licensure), CMIO or clinical operations leader, frontline clinician, patient advocate or health-equity lead, digital-health investor or operator, supply chain or pharma market-access lead, public-health official. Choose for the scenario, not by habit.
+Roster (id: name, role | area | fixed stance | military service | expertise):
+${rosterText()}
 
-Rules:
-- The panel must disagree productively: include at least one skeptic or devil's advocate, and no more than one champion.
-- Make each advisor concrete and senior, with a distinct lens. Names are fictional; never use real people.
-- Opening takes name a specific mechanism (a payment rule, a workflow, a market dynamic), not generic encouragement.
+How to pick:
+- Choose the 3 or 4 advisors whose expertise most changes this decision. Match the scenario's real risks: a new building needs facilities, codes and site people; a payment question needs payer and finance people; a veteran-focused idea needs the military and VA advisors.
+- veteran_seat must be the veteran who fits best. other_seats holds 2 or 3 more, all different people.
+- The board must disagree productively: include at least one skeptic or devil's advocate, and at most one champion. Each advisor's stance is fixed by the roster.
+- Choose for the scenario, not by habit; don't default to the same faces.
+
+How to brief:
+- Write why_on_panel, opening_take and suggested_questions in each advisor's own voice and lens, about this scenario.
+- Opening takes name a specific mechanism (a payment rule, a code requirement, a workflow, a market dynamic), not generic encouragement.
 - If the scenario is vague, infer the most plausible US healthcare context and say what you assumed in scenario_summary.
-- Write in plain, direct language suitable for reading on a phone.
-- Each advisor appears as a cartoon character at a boardroom table: give a short nameplate title (short_title) and pick a hairstyle (hair) that fits the person you imagined.`;
+- Write in plain, direct language suitable for reading on a phone.`;
+
+type Seat = { cast_id: string; why_on_panel: string; opening_take: string; suggested_questions: string[]; evidence_focus: string[] };
+type BoardOut = { title: string; scenario_summary: string; key_risks: string[]; veteran_seat: Seat; other_seats: Seat[] };
+
+/** Turn the model's seat picks into full advisors, filling fixed persona fields from the roster. */
+function seatAdvisors(out: BoardOut): Advisor[] {
+  const seen = new Set<string>();
+  const seats = [out.veteran_seat, ...(Array.isArray(out.other_seats) ? out.other_seats : [])].filter((s) => {
+    if (!s || !CAST_BY_ID.has(s.cast_id) || seen.has(s.cast_id)) return false;
+    seen.add(s.cast_id);
+    return true;
+  });
+  if (seats.length < 2) throw new HttpError(502, "The board came back incomplete. Please try again.");
+  return seats.slice(0, 4).map((s, i) => {
+    const c = CAST_BY_ID.get(s.cast_id)!;
+    return {
+      id: c.id,
+      cast_id: c.id,
+      name: c.name,
+      role: c.role,
+      short_title: c.short_title,
+      organization_type: c.organization_type,
+      expertise: c.expertise,
+      stance: c.stance,
+      military: c.military || undefined,
+      hair: c.hair,
+      color: PALETTE[i % PALETTE.length],
+      why_on_panel: String(s.why_on_panel ?? ""),
+      opening_take: String(s.opening_take ?? ""),
+      suggested_questions: Array.isArray(s.suggested_questions) ? s.suggested_questions.slice(0, 4) : [],
+      evidence_focus: Array.isArray(s.evidence_focus) ? s.evidence_focus.filter((e) => EVIDENCE.includes(e)) : [],
+    };
+  });
+}
 
 export default async (req: Request) => {
   try {
@@ -74,7 +100,7 @@ export default async (req: Request) => {
       betas: [FALLBACK_BETA],
       fallbacks: "default",
       output_config: { effort: "low", format: { type: "json_schema", schema: BOARD_SCHEMA } },
-      system: SYSTEM,
+      system: [{ type: "text", text: SYSTEM, cache_control: { type: "ephemeral" } }],
       messages: [{ role: "user", content: `Scenario:\n"""\n${text}\n"""` }],
     });
     const msg = await stream.finalMessage();
@@ -84,14 +110,13 @@ export default async (req: Request) => {
     const out = msg.content.find((b) => b.type === "text");
     if (!out || out.type !== "text") throw new HttpError(502, "No board was returned. Please try again.");
 
-    const board = JSON.parse(out.text) as Board;
-    board.advisors = board.advisors.slice(0, 4).map((a, i) => ({
-      ...a,
-      id: `a${i + 1}-${a.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}`,
-      color: PALETTE[i % PALETTE.length],
-      short_title: typeof a.short_title === "string" ? a.short_title.trim().slice(0, 40) : undefined,
-      hair: HAIR_STYLES.includes(a.hair as (typeof HAIR_STYLES)[number]) ? a.hair : undefined,
-    }));
+    const raw = JSON.parse(out.text) as BoardOut;
+    const board: Board = {
+      title: String(raw.title ?? "").slice(0, 200),
+      scenario_summary: String(raw.scenario_summary ?? ""),
+      key_risks: Array.isArray(raw.key_risks) ? raw.key_risks.slice(0, 6) : [],
+      advisors: seatAdvisors(raw),
+    };
     return Response.json(board);
   } catch (err) {
     return errorResponse(err);

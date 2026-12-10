@@ -64,6 +64,10 @@ export interface Advisor {
   short_title?: string;
   /** Avatar hairstyle; see HAIR_STYLES in public/boardroom.js. Older boards don't have it. */
   hair?: string;
+  /** Roster id when the advisor comes from the standing cast (netlify/lib/cast.mts). */
+  cast_id?: string;
+  /** Military service in plain words; absent for civilians and older boards. */
+  military?: string;
 }
 
 export interface Board {

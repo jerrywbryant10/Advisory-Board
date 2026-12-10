@@ -74,7 +74,7 @@ function hairShapes(style) {
         front: "M21.5 46C19 22.5 29 15.5 40 15.5S61 22.5 58.5 46C57.5 37 55 29.5 49.5 26 45.5 26.5 42.5 28 40 31 37.5 28 34.5 26.5 30.5 26 25 29.5 22.5 37 21.5 46Z",
         strands: true,
       };
-    default: // "receding": the Chair's distinguished look, never given to advisors
+    default: // "receding": fallback only; no advisor or the Chair uses it now
       return { front: "M22.5 39C22 33 23 29.5 25.5 27.5L28 36ZM57.5 39C58 33 57 29.5 54.5 27.5L52 36Z" };
   }
 }
@@ -158,12 +158,12 @@ function clothes(kind, color) {
 
 /**
  * An original cartoon person. headOnly crops to the face for small avatars.
- * person: { name, role, stance, color, hair? }
+ * person: { name, role, stance, color, hair?, military? }  (veterans get a gold lapel pin)
  */
 export function character(person, { headOnly = false, chair = false } = {}) {
   const h = hash(person.name);
   const skin = SKIN[h % SKIN.length];
-  const hairStyle = chair ? "receding" : hairOf(person);
+  const hairStyle = chair ? "bob" : hairOf(person);
   const hair = chair ? "#c7ccd1" : HAIR[(h >>> 7) % HAIR.length];
   const kind = chair ? "chair" : outfit(person.role, person.name);
   const glasses = chair || kind === "lawyer" || (h >>> 11) % 4 === 0
@@ -181,7 +181,8 @@ export function character(person, { headOnly = false, chair = false } = {}) {
     <rect x="19" y="54" width="42" height="34" rx="15" fill="url(#ab-cyl)"/>
     <rect x="19" y="54" width="42" height="34" rx="15" fill="url(#ab-top)"/>
     <ellipse cx="40" cy="56.5" rx="12" ry="3.6" fill="#000" opacity=".22" filter="url(#ab-soft)"/>
-    ${[27, 53].map((x) => `<circle cx="${x}" cy="84" r="4.6" fill="${skin}"/><circle cx="${x}" cy="84" r="4.6" fill="url(#ab-sph)"/>`).join("")}`;
+    ${[27, 53].map((x) => `<circle cx="${x}" cy="84" r="4.6" fill="${skin}"/><circle cx="${x}" cy="84" r="4.6" fill="url(#ab-sph)"/>`).join("")}
+    ${chair || person.military ? `<path d="M30 60.6l.9 1.9 2.1.3-1.5 1.5.4 2.1-1.9-1-1.9 1 .4-2.1-1.5-1.5 2.1-.3z" fill="#e0b84c" stroke="#7a5a1c" stroke-width=".4"/>` : ""}`;
   const viewBox = headOnly ? "18 12 44 44" : "0 6 80 84";
   return `<svg class="char" viewBox="${viewBox}" aria-hidden="true" focusable="false">
     ${LIGHT}${chairBack}${hairBack}${body}
@@ -305,7 +306,7 @@ export function boardroom(entry, { chatCounts = {} } = {}) {
     </a>`;
   };
 
-  const chairPerson = { name: `Chair of ${board.title}`, role: "Board chair", stance: "pragmatist", color: "#1f2a44" };
+  const chairPerson = { name: "Evelyn Grant", role: "Board chair", stance: "pragmatist", color: "#1f2a44" };
   return `<div class="boardroom">
     <div class="room-cam"><div class="room-stage">
       ${floor}
@@ -315,9 +316,9 @@ export function boardroom(entry, { chatCounts = {} } = {}) {
         <span class="bill vase" style="left:50%;top:52%">${vase}</span>
       </div>
       <span class="bill plant" style="left:${fx(334)};top:${fy(446)}">${plant}</span>
-      <button class="seat seat-head" id="chairSeat" type="button" style="left:50%;top:${fy(112)};--c:#b08d4c;--d:0s" aria-label="The Chair: open today's agenda">
+      <button class="seat seat-head" id="chairSeat" type="button" style="left:50%;top:${fy(112)};--c:#b08d4c;--d:0s" aria-label="Colonel Grant, the Chair: open the agenda and verdict">
         ${character(chairPerson, { chair: true })}
-        <span class="nameplate"><strong>The Chair</strong><span>Board Chair</span></span>
+        <span class="nameplate"><strong>Col. Grant</strong><span>Board Chair</span></span>
       </button>
       ${layout.map((s, i) => seat(s, advisors[i], i)).join("")}
       <div class="seat seat-foot" style="left:50%;top:${fy(452)}" aria-hidden="true">
