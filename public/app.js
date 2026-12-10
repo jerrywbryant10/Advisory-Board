@@ -214,7 +214,9 @@ function viewBoard(entry) {
           </header>
           <div class="row" style="justify-content:flex-start"><span class="tag">${esc(a.stance)}</span>
             <button type="button" class="restyle" data-restyle="${esc(a.id)}" aria-label="Change ${esc(firstName(a.name))}'s look">Change look</button></div>
+          <h4 class="card-label">Why ${esc(firstName(a.name))}'s here</h4>
           <p class="small muted" style="margin:0">${esc(a.why_on_panel)}</p>
+          <h4 class="card-label">${esc(firstName(a.name))}'s first take on your idea</h4>
           <blockquote>${md(a.opening_take)}</blockquote>
           <a class="btn ${n ? "ghost" : ""}" href="#/b/${entry.id}/${a.id}">${n ? `Continue with ${esc(firstName(a.name))} (${n})` : `Talk to ${esc(firstName(a.name))}`}</a>
         </article>`;
