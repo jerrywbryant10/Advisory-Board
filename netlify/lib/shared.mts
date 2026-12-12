@@ -79,3 +79,41 @@ export interface Board {
 
 export const DISCLAIMER =
   "These advisors are AI personas, not real people. Their views are for brainstorming, not legal, medical, financial or regulatory advice. Don't enter patient-identifiable information (PHI).";
+
+// ---------------------------------------------------------------- board discussions ("put it to the board")
+
+export interface RoundReply { advisor_id: string; reply: string }
+export interface Round { question: string; replies: RoundReply[]; at?: number }
+
+/** Keep only well-formed recent rounds whose replies belong to this board. Input is untrusted. */
+export function cleanRounds(x: unknown, board: Board, max = 4): Round[] {
+  if (!Array.isArray(x)) return [];
+  const ids = new Set(board.advisors.map((a) => a.id));
+  return x.slice(-max).flatMap((r: any) => {
+    if (!r || typeof r.question !== "string" || !Array.isArray(r.replies)) return [];
+    const replies = r.replies
+      .filter((p: any) => p && ids.has(p.advisor_id) && typeof p.reply === "string")
+      .slice(0, 4)
+      .map((p: any) => ({ advisor_id: p.advisor_id as string, reply: (p.reply as string).slice(0, 1500) }));
+    return replies.length ? [{ question: r.question.slice(0, 1000), replies }] : [];
+  });
+}
+
+/** Board discussions as plain text for a prompt. */
+export function roundsText(board: Board, rounds: Round[]): string {
+  const name = (id: string) => board.advisors.find((a) => a.id === id)?.name ?? "An advisor";
+  return rounds
+    .map((r) => `Question to the whole board: ${r.question}\n${r.replies.map((p) => `${name(p.advisor_id)}: ${p.reply}`).join("\n")}`)
+    .join("\n\n");
+}
+
+/** The user's answers to the Chair's open questions. Input is untrusted. */
+export interface ChairAnswer { question: string; answer: string }
+export function cleanAnswers(x: unknown, max = 5): ChairAnswer[] {
+  if (!Array.isArray(x)) return [];
+  return x.slice(-max).flatMap((a: any) =>
+    a && typeof a.question === "string" && typeof a.answer === "string" && a.answer.trim()
+      ? [{ question: a.question.slice(0, 600), answer: a.answer.trim().slice(0, 3000) }]
+      : [],
+  );
+}

@@ -45,7 +45,12 @@ async function unpack(payload) {
  */
 export async function shareUrl(entry, { withChats = true } = {}) {
   const base = `${location.origin}${location.pathname}#/s/`;
-  const body = { id: entry.id, createdAt: entry.createdAt, scenario: entry.scenario, board: entry.board, ...(entry.verdict ? { verdict: entry.verdict } : {}) };
+  const body = {
+    id: entry.id, createdAt: entry.createdAt, scenario: entry.scenario, board: entry.board,
+    ...(entry.verdict ? { verdict: entry.verdict } : {}),
+    ...(entry.rounds?.length ? { rounds: entry.rounds } : {}),
+    ...(entry.chairAnswers?.length ? { chairAnswers: entry.chairAnswers } : {}),
+  };
   if (withChats && Object.values(entry.chats ?? {}).some((c) => c.length)) {
     const url = base + (await pack({ ...body, chats: entry.chats }));
     if (url.length <= MAX_URL) return { url, withChats: true, droppedChats: false };
@@ -138,6 +143,21 @@ function cleanVerdict(v, advisorCount) {
   };
 }
 
+function cleanRounds(list, ids) {
+  if (!Array.isArray(list)) return [];
+  return list.slice(-6).flatMap((r) => {
+    if (!r || typeof r.question !== "string" || !Array.isArray(r.replies)) return [];
+    const replies = r.replies.filter((p) => p && ids.includes(p.advisor_id) && typeof p.reply === "string").slice(0, 4)
+      .map((p) => ({ advisor_id: p.advisor_id, reply: p.reply.slice(0, 1500) }));
+    return replies.length ? [{ question: r.question.slice(0, 1000), replies, at: Number.isFinite(r.at) ? r.at : Date.now() }] : [];
+  });
+}
+function cleanAnswers(list) {
+  if (!Array.isArray(list)) return [];
+  return list.slice(-5).flatMap((a) => a && typeof a.question === "string" && typeof a.answer === "string" && a.answer.trim()
+    ? [{ question: a.question.slice(0, 600), answer: a.answer.slice(0, 3000), at: Number.isFinite(a.at) ? a.at : Date.now() }] : []);
+}
+
 /** Decode and validate a #/s/ payload into a board entry. Throws on anything malformed. */
 export async function readShare(payload) {
   let data;
@@ -150,6 +170,11 @@ export async function readShare(payload) {
     const entry = { id, createdAt, scenario: str(data.scenario, 6000), board, chats: cleanChats(data.chats, board.advisors.map((a) => a.id)) };
     const verdict = cleanVerdict(data.verdict, board.advisors.length);
     if (verdict) entry.verdict = verdict;
+    const ids = board.advisors.map((a) => a.id);
+    const rounds = cleanRounds(data.rounds, ids);
+    if (rounds.length) entry.rounds = rounds;
+    const answers = cleanAnswers(data.chairAnswers);
+    if (answers.length) entry.chairAnswers = answers;
     return entry;
   } catch {
     throw new Error("This share link is damaged or incomplete.");

@@ -11,7 +11,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import type { Config } from "@netlify/functions";
 import { EVIDENCE_TOOLS, OFFICIAL_DOMAINS, runEvidenceTool, TOOL_LABELS, type Source } from "../lib/evidence.mts";
 import { CAST_BY_ID } from "../lib/cast.mts";
-import { anthropic, checkAccess, errorResponse, FALLBACK_BETA, HttpError, MODEL, readJSON, type Advisor, type Board } from "../lib/shared.mts";
+import { anthropic, checkAccess, cleanRounds, errorResponse, FALLBACK_BETA, HttpError, MODEL, readJSON, roundsText, type Advisor, type Board, type Round } from "../lib/shared.mts";
 
 const MAX_TOOL_ROUNDS = 3;
 const ANSWER_BY_MS = 32_000; // Netlify streaming functions stop at 60s; leave room for the final answer.
@@ -26,7 +26,7 @@ const TOOLS: Anthropic.Beta.BetaToolUnion[] = [
   { type: "web_search_20260209", name: "web_search", allowed_domains: OFFICIAL_DOMAINS, max_uses: 2 },
 ];
 
-function systemPrompt(board: Board, me: Advisor): string {
+function systemPrompt(board: Board, me: Advisor, rounds: Round[] = []): string {
   const others = board.advisors
     .filter((a) => a.id !== me.id)
     .map((a) => `- ${a.name}, ${a.role} (${a.stance})`)
@@ -48,7 +48,7 @@ The scenario: ${board.scenario_summary}
 Risks the board is pressure-testing: ${board.key_risks.join("; ")}.
 Other board members (the user talks to each of you separately; you may say where you expect a colleague would disagree):
 ${others}
-
+${rounds.length ? `\nWhat the board said when the user asked everyone at once (you were there; stay consistent with what you said):\n${roundsText(board, rounds)}\n` : ""}
 How you advise:
 - Speak in first person, in character and in your own voice: direct, specific, seasoned. Challenge weak assumptions; acknowledge strong ones. Stay true to your stance without being contrarian for its own sake.
 - Ground claims about regulation, reimbursement, FDA status, clinical evidence or market size in official sources. Your memory of rules and payment rates may be out of date, so look them up with your tools rather than quoting numbers from memory. Prefer one or two well-aimed lookups over many. If a lookup fails or finds nothing useful, say so briefly and reason from experience, flagging the uncertainty.
@@ -58,7 +58,7 @@ How you advise:
 - You are an AI persona, not a real person, lawyer, or clinician. If asked for definitive legal, medical or financial advice, give your view and recommend the specific kind of professional to confirm it. If the user shares patient-identifiable details, ask them to remove them.`;
 }
 
-function validate(body: any): { board: Board; advisor: Advisor; messages: ChatTurn[] } {
+function validate(body: any): { board: Board; advisor: Advisor; messages: ChatTurn[]; rounds: Round[] } {
   const board = body?.board as Board | undefined;
   if (!board || !Array.isArray(board.advisors) || typeof board.scenario_summary !== "string") throw new HttpError(400, "Missing board.");
   const advisor = board.advisors.find((a) => a?.id === body.advisorId);
@@ -71,7 +71,7 @@ function validate(body: any): { board: Board; advisor: Advisor; messages: ChatTu
     if (m.content.length > 12_000) throw new HttpError(413, "A message is too long.");
   });
   if (messages[messages.length - 1].role !== "user") throw new HttpError(400, "Last message must be from the user.");
-  return { board, advisor, messages };
+  return { board, advisor, messages, rounds: cleanRounds(body.rounds, board, 3) };
 }
 
 export default async (req: Request) => {
@@ -83,7 +83,7 @@ export default async (req: Request) => {
   } catch (err) {
     return errorResponse(err);
   }
-  const { board, advisor, messages } = parsed;
+  const { board, advisor, messages, rounds: boardRounds } = parsed;
 
   const encoder = new TextEncoder();
   const body = new ReadableStream<Uint8Array>({
@@ -105,7 +105,7 @@ export default async (req: Request) => {
               fallbacks: "default",
               output_config: { effort: "low" },
               cache_control: { type: "ephemeral" },
-              system: systemPrompt(board, advisor),
+              system: systemPrompt(board, advisor, boardRounds),
               tools: TOOLS,
               messages: convo,
             },

@@ -187,3 +187,17 @@ export const VETERAN_IDS = CAST.filter((c) => c.military).map((c) => c.id);
 export function rosterText(): string {
   return CAST.map((c) => `- ${c.id}: ${c.name}, ${c.role} | area: ${c.area} | stance: ${c.stance}${c.military ? ` | VETERAN: ${c.military}` : ""} | ${c.expertise.join("; ")}`).join("\n");
 }
+
+/** Persona lines for a prompt. */
+export function personaText(c: CastMember): string {
+  return `${c.name}, ${c.role}${c.military ? ` (${c.military})` : ""}. Stance: ${c.stance}. Background: ${c.background} Voice: ${c.voice} Signature question: "${c.signature_question}" Blind spot: ${c.blind_spot}`;
+}
+
+/** What the "Meet the cast" page shows. Everything here is fictional and public. */
+export function publicCast() {
+  return {
+    chair: { name: CHAIR.name, title: CHAIR.title, background: CHAIR.background, signature_question: CHAIR.signature_question },
+    cast: CAST.map(({ id, name, short_title, role, military, stance, area, expertise, background, signature_question, blind_spot, hair }) =>
+      ({ id, name, short_title, role, military, stance, area, expertise, background, signature_question, blind_spot, hair })),
+  };
+}

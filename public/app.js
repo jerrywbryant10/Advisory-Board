@@ -45,7 +45,7 @@ const EXAMPLES = [
 
 const ESC = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ESC[c]);
-const firstName = (name) => name.split(/\s+/).find((w) => !/^(dr|mr|ms|mrs|prof)\.?$/i.test(w)) ?? name;
+const firstName = (name) => name.split(/\s+/).find((w) => !/^(dr|mr|ms|mrs|prof|pastor)\.?$/i.test(w)) ?? name;
 const face = (a, cls = "") => `<div class="face ${cls}" style="--c:${esc(a.color)}" aria-hidden="true">${character(a, { headOnly: true })}</div>`;
 const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 
@@ -139,10 +139,12 @@ function viewHome() {
         <label for="scenario" class="small muted">Your scenario</label>
         <textarea id="scenario" name="scenario" required minlength="15" maxlength="6000"
           placeholder="e.g. Our ASC wants to add total joint replacements now that Medicare covers them outpatient. What are we missing?"></textarea>
+        <div id="pickedRow"></div>
         <div class="chips" id="examples">${EXAMPLES.map(([label], i) => `<button type="button" class="chip" data-i="${i}">${esc(label)}</button>`).join("")}</div>
         <div id="formError"></div>
         <button class="btn block" id="buildBtn">Build my board</button>
       </form>
+      <a class="card cast-link" href="#/cast"><strong>Meet the cast</strong><span class="small muted">30 advisors, 18 of them veterans, led by Colonel (Ret.) Evelyn Grant. Browse them or pick your own board.</span></a>
       ${recent.length ? `
       <h2 style="margin-top:28px">Your boards</h2>
       <ul class="recent">${recent.map((r) => `
@@ -156,6 +158,19 @@ function viewHome() {
     </section>`;
 
   const ta = $("#scenario");
+  const showPicks = async () => {
+    const list = picks.get();
+    const row = $("#pickedRow");
+    if (!row) return;
+    if (!list.length) { row.innerHTML = ""; $("#buildBtn").textContent = "Build my board"; return; }
+    let names = list;
+    try { const d = await loadCast(); names = list.map((id) => d.cast.find((c) => c.id === id)?.name ?? id); } catch {}
+    row.innerHTML = `<div class="picked"><span class="small muted">Your hand-picked board:</span> ${names.map((n) => `<span class="tag">${esc(n)}</span>`).join(" ")}
+      <a class="small" href="#/cast">Change</a> <button type="button" class="linkish small" id="unpick">Let the app choose instead</button></div>`;
+    $("#buildBtn").textContent = "Build my board with them";
+    $("#unpick").onclick = () => { picks.set([]); showPicks(); };
+  };
+  showPicks();
   $("#examples").onclick = (e) => {
     const btn = e.target.closest("[data-i]");
     if (btn) { ta.value = EXAMPLES[+btn.dataset.i][1]; ta.focus(); }
@@ -167,7 +182,9 @@ function viewHome() {
     if (!navigator.onLine) { $("#formError").innerHTML = `<p class="error">You're offline. Connect to build a board.</p>`; return; }
     viewBuilding();
     try {
-      const board = await api("/api/board", { scenario });
+      const chosen = picks.get();
+      const board = await api("/api/board", chosen.length >= 2 ? { scenario, picks: chosen } : { scenario });
+      picks.set([]);
       const entry = { id: uid(), createdAt: Date.now(), scenario, board, chats: {} };
       store.put(entry);
       location.hash = `#/b/${entry.id}`;
@@ -199,7 +216,7 @@ function viewBoard(entry) {
     <section>
       <h1 class="board-title">${esc(board.title)}</h1>
       ${boardroom(entry, { chatCounts })}
-      <p class="room-hint small muted">Tap a board member to talk. Tap Colonel Grant for the agenda and her verdict.</p>
+      <p class="room-hint small muted">Tap a board member to talk. Tap Colonel Grant for the agenda and her verdict. Scroll down to ask the whole board at once.</p>
       <p>${esc(board.scenario_summary)}</p>
       <div class="risks" aria-label="Risks to pressure-test">${board.key_risks.map((r) => `<span>${esc(r)}</span>`).join("")}</div>
       <details class="card" style="margin-top:20px"><summary class="small muted">Your original scenario</summary><p style="white-space:pre-wrap">${esc(entry.scenario)}</p></details>
@@ -221,6 +238,7 @@ function viewBoard(entry) {
           <a class="btn ${n ? "ghost" : ""}" href="#/b/${entry.id}/${a.id}">${n ? `Continue with ${esc(firstName(a.name))} (${n})` : `Talk to ${esc(firstName(a.name))}`}</a>
         </article>`;
       }).join("")}</div>
+      <section class="card roundtable" id="roundtable" aria-labelledby="rtTitle">${roundtableHtml(entry)}</section>
       <section class="card verdict" id="verdict" aria-labelledby="verdictTitle">${verdictHtml(entry)}</section>
       <dialog id="agenda" aria-labelledby="agendaTitle">
         <form method="dialog" class="sheet">
@@ -262,6 +280,7 @@ function viewBoard(entry) {
     $("#verdict").scrollIntoView({ behavior: "smooth", block: "start" });
     if (!(store.get(entry.id) ?? entry).verdict) $("#verdictGo")?.click();
   };
+  wireRoundtable(entry);
   wireVerdict(entry);
   wireShare(entry);
   // Change look: cycle an advisor's hairstyle and keep it on this device (and in share links).
@@ -287,11 +306,14 @@ function viewBoard(entry) {
 
 // ------------------------------------------------------------ the Chair's verdict
 const CHAIR_FACE = `<div class="face" style="--c:#1f2a44" aria-hidden="true">${character({ name: "Evelyn Grant", role: "Board chair", stance: "pragmatist", color: "#1f2a44", military: "Army" }, { headOnly: true })}</div>`;
-const userTurns = (entry) => Object.values(entry.chats ?? {}).reduce((n, c) => n + c.filter((m) => m.role === "user").length, 0);
+/** Everything the user has told the board; the verdict is "stale" when this changes. */
+const progress = (entry) =>
+  Object.values(entry.chats ?? {}).reduce((n, c) => n + c.filter((m) => m.role === "user").length, 0) + (entry.rounds?.length ?? 0) + (entry.chairAnswers?.length ?? 0);
+const plainChats = (entry) => Object.fromEntries(Object.entries(entry.chats ?? {}).map(([id, c]) => [id, c.map(({ role, content }) => ({ role, content }))]));
 
 function verdictHtml(entry, { busy = false, error = "" } = {}) {
   const v = entry.verdict;
-  const head = `<header class="verdict-head">${CHAIR_FACE}<div><h2 id="verdictTitle">The Chair's verdict</h2><div class="small muted">Colonel (Ret.) Evelyn Grant</div></div></header>`;
+  const head = `<header class="verdict-head">${CHAIR_FACE}<div><h2 id="verdictTitle" tabindex="-1">The Chair's verdict</h2><div class="small muted">Colonel (Ret.) Evelyn Grant</div></div></header>`;
   const err = error ? `<p class="error">${esc(error)}</p>` : "";
   if (busy) return `${head}<p class="verdict-busy" role="status">Colonel Grant is weighing the board…</p>`;
   if (!v) {
@@ -299,8 +321,17 @@ function verdictHtml(entry, { busy = false, error = "" } = {}) {
       ${err}<button type="button" class="btn" id="verdictGo">Ask for the verdict</button>`;
   }
   const list = (items, tag = "ul") => items.length ? `<${tag}>${items.map((x) => `<li>${md(x)}</li>`).join("")}</${tag}>` : "";
-  const stale = userTurns(entry) !== v.turns;
+  const stale = progress(entry) !== v.turns;
   const basis = v.advisors_talked_to ? `Based on your chats with ${v.advisors_talked_to} of ${entry.board.advisors.length} advisors` : "Based on first takes only";
+  const answered = (entry.chairAnswers ?? []).filter((a) => a.question === v.open_question).at(-1);
+  const answerBox = v.open_question ? `
+    <h4 class="card-label">Answer this before you decide</h4><blockquote>${md(v.open_question)}</blockquote>
+    ${answered ? `<p class="small"><strong>Your answer:</strong> ${esc(answered.answer)}</p>` : `
+    <form class="answer-form" id="answerForm">
+      <label class="small muted" for="chairAnswer">Your answer to Colonel Grant</label>
+      <textarea id="chairAnswer" rows="3" maxlength="3000" placeholder="Answer in a sentence or two, and she'll update her verdict."></textarea>
+      <button class="btn" id="answerGo">Answer and update the verdict</button>
+    </form>`}` : "";
   return `${head}
     <p class="decision decision-${esc(v.decision.replace(/\s+/g, "-"))}">${esc(v.decision)}</p>
     <p class="verdict-headline">${esc(v.headline)}</p>
@@ -308,9 +339,9 @@ function verdictHtml(entry, { busy = false, error = "" } = {}) {
     ${v.agreements.length ? `<h4 class="card-label">Where the board agrees</h4>${list(v.agreements)}` : ""}
     ${v.disagreements.length ? `<h4 class="card-label">Where they disagree</h4>${list(v.disagreements)}` : ""}
     ${v.next_steps.length ? `<h4 class="card-label">Your next three steps</h4>${list(v.next_steps, "ol")}` : ""}
-    ${v.open_question ? `<h4 class="card-label">Answer this before you decide</h4><blockquote>${md(v.open_question)}</blockquote>` : ""}
+    ${answerBox}
     <p class="small muted" style="margin:0">${basis} · ${esc(new Date(v.at).toLocaleDateString())}. A brainstorming verdict from an AI persona, not professional advice.</p>
-    ${err}<button type="button" class="btn ${stale ? "" : "ghost"}" id="verdictGo">${stale ? "Update the verdict with your latest chats" : "Ask again"}</button>`;
+    ${err}<button type="button" class="btn ${stale ? "" : "ghost"}" id="verdictGo">${stale ? "Update the verdict with your latest input" : "Ask again"}</button>`;
 }
 
 function wireVerdict(entry) {
@@ -320,21 +351,157 @@ function wireVerdict(entry) {
     if (!navigator.onLine) { box.innerHTML = verdictHtml(fresh, { error: "You're offline. Connect to get a verdict." }); return wire(); }
     box.innerHTML = verdictHtml(fresh, { busy: true });
     try {
-      const chats = Object.fromEntries(Object.entries(fresh.chats ?? {}).map(([id, c]) => [id, c.map(({ role, content }) => ({ role, content }))]));
-      const v = await api("/api/verdict", { board: fresh.board, chats });
+      const v = await api("/api/verdict", { board: fresh.board, chats: plainChats(fresh), rounds: fresh.rounds ?? [], answers: fresh.chairAnswers ?? [] });
       const latest = store.get(entry.id) ?? fresh;
-      latest.verdict = { ...v, at: Date.now(), turns: userTurns(latest) };
+      latest.verdict = { ...v, at: Date.now(), turns: progress(latest) };
       store.put(latest);
       box.innerHTML = verdictHtml(latest);
-      $("#verdictTitle").setAttribute("tabindex", "-1");
       $("#verdictTitle").focus({ preventScroll: true });
     } catch (err) {
       box.innerHTML = verdictHtml(store.get(entry.id) ?? fresh, { error: err.message });
     }
     wire();
   };
-  const wire = () => { const b = $("#verdictGo"); if (b) b.onclick = go; };
+  const wire = () => {
+    const b = $("#verdictGo"); if (b) b.onclick = go;
+    const f = $("#answerForm");
+    if (f) f.onsubmit = (e) => {
+      e.preventDefault();
+      const answer = $("#chairAnswer").value.trim();
+      if (!answer) return $("#chairAnswer").focus();
+      const fresh = store.get(entry.id) ?? entry;
+      (fresh.chairAnswers ??= []).push({ question: fresh.verdict.open_question, answer, at: Date.now() });
+      fresh.chairAnswers = fresh.chairAnswers.slice(-5);
+      store.put(fresh);
+      go();
+    };
+  };
   wire();
+}
+
+// ------------------------------------------------------------ put it to the board
+function roundHtml(entry, r) {
+  return `<div class="round">
+    <p class="round-q"><strong>You asked the board:</strong> ${esc(r.question)}</p>
+    ${r.replies.map((p) => {
+      const a = entry.board.advisors.find((x) => x.id === p.advisor_id);
+      if (!a) return "";
+      return `<div class="round-reply" style="--c:${esc(a.color)}">${face(a, "sm")}<div class="rr-body"><strong>${esc(firstName(a.name))}</strong> <span class="small muted">${esc(shortTitle(a))}</span>${md(p.reply)}</div></div>`;
+    }).join("")}
+  </div>`;
+}
+
+function roundtableHtml(entry, { busy = "", error = "" } = {}) {
+  const rounds = entry.rounds ?? [];
+  return `<h2 id="rtTitle" style="margin:0">Ask the whole board</h2>
+    <p class="small muted" style="margin:0">One question, and every advisor answers in turn. They'll push back on each other, too.</p>
+    ${rounds.map((r) => roundHtml(entry, r)).join("")}
+    ${busy ? `<div class="round"><p class="round-q"><strong>You asked the board:</strong> ${esc(busy)}</p><p class="verdict-busy" role="status">The board is talking it over…</p></div>` : ""}
+    ${error ? `<p class="error">${esc(error)}</p>` : ""}
+    <form class="answer-form" id="rtForm">
+      <label class="small muted" for="rtText">Your question for everyone</label>
+      <textarea id="rtText" rows="2" maxlength="1000" placeholder="e.g. Should we lease or build the first site?" ${busy ? "disabled" : ""}></textarea>
+      <button class="btn" ${busy ? "disabled" : ""}>Put it to the board</button>
+    </form>`;
+}
+
+function wireRoundtable(entry) {
+  const box = $("#roundtable");
+  const wire = () => {
+    $("#rtForm").onsubmit = async (e) => {
+      e.preventDefault();
+      const question = $("#rtText").value.trim();
+      if (question.length < 3) return $("#rtText").focus();
+      const fresh = store.get(entry.id) ?? entry;
+      if (!navigator.onLine) { box.innerHTML = roundtableHtml(fresh, { error: "You're offline. Connect to ask the board." }); return wire(); }
+      box.innerHTML = roundtableHtml(fresh, { busy: question });
+      try {
+        const { replies } = await api("/api/roundtable", { board: fresh.board, question, rounds: fresh.rounds ?? [] });
+        const latest = store.get(entry.id) ?? fresh;
+        latest.rounds = [...(latest.rounds ?? []), { question, replies, at: Date.now() }].slice(-6);
+        store.put(latest);
+        box.innerHTML = roundtableHtml(latest);
+        box.querySelectorAll(".round").item(latest.rounds.length - 1)?.scrollIntoView({ behavior: "smooth", block: "start" });
+        const v = $("#verdict"); if (v && latest.verdict) v.innerHTML = verdictHtml(latest), wireVerdict(latest);
+      } catch (err) {
+        box.innerHTML = roundtableHtml(store.get(entry.id) ?? fresh, { error: err.message });
+        $("#rtText").value = question;
+      }
+      wire();
+    };
+  };
+  wire();
+}
+
+// ------------------------------------------------------------ meet the cast
+let castCache = null;
+const PICKS_KEY = "ab.picks";
+const picks = {
+  get() { try { return JSON.parse(sessionStorage.getItem(PICKS_KEY)) ?? []; } catch { return []; } },
+  set(list) { try { sessionStorage.setItem(PICKS_KEY, JSON.stringify(list.slice(0, 4))); } catch {} },
+};
+const AREAS = [["all", "Everyone"], ["veterans", "Veterans"], ["operations", "Operations"], ["strategy", "Strategy"], ["finance", "Finance"], ["facilities", "Facilities"], ["regulatory", "Legal & regulatory"], ["clinical", "Clinical"], ["workforce", "Workforce"], ["payers", "Payers & market"], ["technology", "Technology"], ["military", "Military & VA"], ["community", "Community"]];
+const CAST_COLORS = { champion: "#0d9488", skeptic: "#2563eb", pragmatist: "#7c3aed", "devil's advocate": "#c2410c" };
+
+async function loadCast() {
+  if (castCache) return castCache;
+  const res = await fetch("/api/cast");
+  if (!res.ok) throw new Error("Couldn't load the cast. Check your connection and try again.");
+  return (castCache = await res.json());
+}
+
+async function viewCast() {
+  setChrome({ title: "Meet the cast", back: "#/" });
+  app.innerHTML = `<div class="building"><p>Gathering the cast…</p></div>`;
+  let data;
+  try { data = await loadCast(); }
+  catch (err) { app.innerHTML = `<div class="card stack"><h2>Can't load the cast</h2><p class="muted">${esc(err.message)}</p><a class="btn" href="#/">Back</a></div>`; return; }
+  if (!location.hash.startsWith("#/cast")) return;
+  let area = "all";
+  const vets = data.cast.filter((c) => c.military).length;
+  const person = (c) => ({ ...c, color: CAST_COLORS[c.stance] ?? "#2563eb" });
+  const render = () => {
+    const chosen = picks.get();
+    const shown = data.cast.filter((c) => area === "all" || (area === "veterans" ? c.military : c.area === area));
+    app.innerHTML = `
+      <section class="stack">
+        <h1 class="board-title">Meet the cast</h1>
+        <p class="muted" style="margin:0">${data.cast.length} advisors, ${vets} of them veterans, led by ${esc(data.chair.title)}. Each board seats the 3–4 your idea needs, or pick your own.</p>
+        <article class="card cast-chair">${CHAIR_FACE}<div><h3>${esc(data.chair.title)}</h3><p class="small muted" style="margin:0">${esc(data.chair.background)}</p><p class="small" style="margin:6px 0 0"><em>"${esc(data.chair.signature_question)}"</em></p></div></article>
+        <div class="chips cast-filter" role="group" aria-label="Filter the cast">${AREAS.map(([k, label]) => `<button type="button" class="chip" data-area="${k}" aria-pressed="${k === area}">${esc(label)}</button>`).join("")}</div>
+        <div class="advisors cast-grid">${shown.map((c) => {
+          const on = chosen.includes(c.id);
+          return `<article class="card advisor cast-card ${on ? "picked" : ""}" style="--c:${CAST_COLORS[c.stance]}">
+            <header>${face(person(c))}<div><h3>${esc(c.name)}</h3><div class="role">${esc(c.role)}</div>${c.military ? `<div class="vet">★ ${esc(c.military)}</div>` : ""}</div></header>
+            <div class="row" style="justify-content:flex-start"><span class="tag">${esc(c.stance)}</span></div>
+            <p class="small" style="margin:0">${esc(c.background)}</p>
+            <h4 class="card-label">Always asks</h4><blockquote><p>"${esc(c.signature_question)}"</p></blockquote>
+            <p class="small muted" style="margin:0"><strong>Blind spot:</strong> ${esc(c.blind_spot)}</p>
+            <button type="button" class="btn ${on ? "" : "ghost"}" data-pick="${esc(c.id)}" aria-pressed="${on}">${on ? "✓ On your board" : `Pick ${esc(firstName(c.name))}`}</button>
+          </article>`;
+        }).join("")}</div>
+        ${FOOTER}
+      </section>
+      <div class="pick-bar" ${chosen.length ? "" : "hidden"}>
+        <span>${chosen.length} picked${chosen.length < 2 ? " · pick at least 2" : ""}</span>
+        <button type="button" class="btn ghost" id="pickClear">Clear</button>
+        <button type="button" class="btn" id="pickGo" ${chosen.length < 2 ? "disabled" : ""}>Use this board</button>
+      </div>`;
+    app.querySelectorAll("[data-area]").forEach((b) => (b.onclick = () => { area = b.dataset.area; render(); }));
+    app.querySelectorAll("[data-pick]").forEach((b) => (b.onclick = () => {
+      const id = b.dataset.pick;
+      let list = picks.get();
+      if (list.includes(id)) list = list.filter((x) => x !== id);
+      else if (list.length >= 4) return toast("A board has room for 4. Remove someone first.");
+      else list.push(id);
+      picks.set(list);
+      const y = window.scrollY; render(); window.scrollTo(0, y);
+      app.querySelector(`[data-pick="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
+    }));
+    $("#pickClear") && ($("#pickClear").onclick = () => { picks.set([]); render(); });
+    $("#pickGo") && ($("#pickGo").onclick = () => { location.hash = "#/"; });
+  };
+  render();
 }
 
 let activeRequest = null;
@@ -422,6 +589,7 @@ function viewChat(entry, advisor) {
         board: entry.board,
         advisorId: advisor.id,
         messages: history.map(({ role, content }) => ({ role, content })),
+        rounds: (store.get(entry.id) ?? entry).rounds ?? [],
       }, { stream: true, signal: ctrl.signal });
       for await (const ev of ndjson(res)) {
         if (ev.type === "text") { answer += ev.text; textEl.innerHTML = md(answer); statusEl.hidden = true; }
@@ -525,6 +693,8 @@ async function viewImport(payload) {
     // Same board already here: keep it, but take any advisor's chat that's longer in the link.
     for (const [aid, msgs] of Object.entries(shared.chats)) if (msgs.length > (mine.chats[aid]?.length ?? 0)) mine.chats[aid] = msgs;
     if (shared.verdict && (!mine.verdict || shared.verdict.at > mine.verdict.at)) mine.verdict = shared.verdict;
+    if ((shared.rounds?.length ?? 0) > (mine.rounds?.length ?? 0)) mine.rounds = shared.rounds;
+    if ((shared.chairAnswers?.length ?? 0) > (mine.chairAnswers?.length ?? 0)) mine.chairAnswers = shared.chairAnswers;
     entry = mine;
   } else {
     entry = { ...shared, id: shared.id ?? uid() };
@@ -540,6 +710,7 @@ function route() {
   if (activeRequest) { activeRequest.abort(); activeRequest = null; }
   const [, kind, id, advisorId] = location.hash.replace(/^#\/?/, "#/").split("/");
   if (kind === "s" && id) return void viewImport(id);
+  if (kind === "cast") { window.scrollTo(0, 0); return void viewCast(); }
   if (kind === "b" && id) {
     const entry = store.get(id);
     if (!entry) return viewMissing();

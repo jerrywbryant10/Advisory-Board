@@ -52,6 +52,19 @@ How to brief:
 - If the scenario is vague, infer the most plausible US healthcare context and say what you assumed in scenario_summary.
 - Write in plain, direct language suitable for reading on a phone.`;
 
+/** When the user hand-picks the board on the cast page: brief exactly those advisors. */
+const pickedSchema = (picks: string[]) => ({
+  type: "object",
+  additionalProperties: false,
+  required: ["title", "scenario_summary", "key_risks", "seats"],
+  properties: {
+    title: BOARD_SCHEMA.properties.title,
+    scenario_summary: BOARD_SCHEMA.properties.scenario_summary,
+    key_risks: BOARD_SCHEMA.properties.key_risks,
+    seats: { type: "array", items: seatSchema(picks, "One of the advisors the user picked"), description: `Exactly one seat for each of: ${picks.join(", ")}` },
+  },
+});
+
 type Seat = { cast_id: string; why_on_panel: string; opening_take: string; suggested_questions: string[]; evidence_focus: string[] };
 type BoardOut = { title: string; scenario_summary: string; key_risks: string[]; veteran_seat: Seat; other_seats: Seat[] };
 
@@ -89,7 +102,9 @@ function seatAdvisors(out: BoardOut): Advisor[] {
 export default async (req: Request) => {
   try {
     checkAccess(req);
-    const { scenario } = await readJSON<{ scenario?: string }>(req, 20_000);
+    const { scenario, picks: rawPicks } = await readJSON<{ scenario?: string; picks?: unknown }>(req, 20_000);
+    const picks = Array.isArray(rawPicks) ? [...new Set(rawPicks.filter((p): p is string => typeof p === "string" && CAST_BY_ID.has(p)))].slice(0, 4) : [];
+    if (Array.isArray(rawPicks) && rawPicks.length && picks.length < 2) throw new HttpError(400, "Pick 2 to 4 advisors from the cast.");
     const text = typeof scenario === "string" ? scenario.trim() : "";
     if (text.length < 15) throw new HttpError(400, "Describe the scenario in at least a sentence.");
     if (text.length > 6000) throw new HttpError(400, "Please keep the scenario under 6,000 characters.");
@@ -99,9 +114,12 @@ export default async (req: Request) => {
       max_tokens: 8000,
       betas: [FALLBACK_BETA],
       fallbacks: "default",
-      output_config: { effort: "low", format: { type: "json_schema", schema: BOARD_SCHEMA } },
+      output_config: { effort: "low", format: { type: "json_schema", schema: picks.length ? pickedSchema(picks) : BOARD_SCHEMA } },
       system: [{ type: "text", text: SYSTEM, cache_control: { type: "ephemeral" } }],
-      messages: [{ role: "user", content: `Scenario:\n"""\n${text}\n"""` }],
+      messages: [{
+        role: "user",
+        content: `Scenario:\n"""\n${text}\n"""${picks.length ? `\n\nThe user hand-picked this board, so skip the picking rules and brief exactly these advisors, one seat each: ${picks.join(", ")}.` : ""}`,
+      }],
     });
     const msg = await stream.finalMessage();
 
@@ -110,7 +128,16 @@ export default async (req: Request) => {
     const out = msg.content.find((b) => b.type === "text");
     if (!out || out.type !== "text") throw new HttpError(502, "No board was returned. Please try again.");
 
-    const raw = JSON.parse(out.text) as BoardOut;
+    const parsed = JSON.parse(out.text);
+    const raw: BoardOut = picks.length
+      ? { ...parsed, veteran_seat: parsed.seats?.[0], other_seats: (parsed.seats ?? []).slice(1) }
+      : parsed;
+    // Keep a hand-picked board in the user's order.
+    if (picks.length) {
+      const all = [raw.veteran_seat, ...raw.other_seats].filter(Boolean).sort((a, b) => picks.indexOf(a.cast_id) - picks.indexOf(b.cast_id));
+      raw.veteran_seat = all[0];
+      raw.other_seats = all.slice(1);
+    }
     const board: Board = {
       title: String(raw.title ?? "").slice(0, 200),
       scenario_summary: String(raw.scenario_summary ?? ""),

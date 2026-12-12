@@ -3,7 +3,7 @@
 // user's chats with them, then closes the meeting: go, test first, or no-go, plus next steps.
 import type { Config } from "@netlify/functions";
 import { CHAIR } from "../lib/cast.mts";
-import { anthropic, checkAccess, errorResponse, FALLBACK_BETA, HttpError, MODEL, readJSON, type Board } from "../lib/shared.mts";
+import { anthropic, checkAccess, cleanAnswers, cleanRounds, errorResponse, FALLBACK_BETA, HttpError, MODEL, readJSON, roundsText, type Board } from "../lib/shared.mts";
 
 const DECISIONS = ["go", "test first", "no-go"] as const;
 
@@ -31,6 +31,7 @@ You chair an advisory board that stress-tests one healthcare business idea. The 
 Rules:
 - Decide: "go" (strong case, manageable risks), "test first" (promising, but an unproven assumption needs a small, cheap test), or "no-go" (a risk the plan can't currently overcome). Don't hedge between them.
 - Base the verdict only on what the advisors said and what the user told them. Name advisors when you use their points. Don't invent figures, rules or facts that nobody raised.
+- If the user answered your earlier open questions, treat those answers as facts about their plan and let them move the verdict. Ask a new open question rather than repeating an answered one.
 - If the user hasn't talked with anyone yet, work from the first takes and say plainly in your reasoning that a conversation with the board would sharpen the verdict.
 - Next steps are specific actions for this week or month, each with an owner (the user, or a type of professional such as a healthcare attorney or a licensed architect).
 - Plain, direct language for a phone screen. You are an AI persona: this is a brainstorming verdict, not legal, medical or financial advice.
@@ -66,10 +67,12 @@ ${kept.length ? `One-on-one chat (most recent part):\n${kept.join("\n")}` : "No 
 export default async (req: Request) => {
   try {
     checkAccess(req);
-    const body = await readJSON<{ board?: Board; chats?: Record<string, Turn[]> }>(req, 400_000);
+    const body = await readJSON<{ board?: Board; chats?: Record<string, Turn[]>; rounds?: unknown; answers?: unknown }>(req, 400_000);
     const board = body.board;
     if (!board || !Array.isArray(board.advisors) || !board.advisors.length || typeof board.scenario_summary !== "string") throw new HttpError(400, "Missing board.");
     const { text, talked } = transcript(board, body.chats ?? {});
+    const rounds = cleanRounds(body.rounds, board, 4);
+    const answers = cleanAnswers(body.answers);
 
     const stream = anthropic().beta.messages.stream({
       model: MODEL(),
@@ -84,7 +87,7 @@ export default async (req: Request) => {
 Risks on the agenda: ${(board.key_risks ?? []).map(String).join("; ").slice(0, 1500)}
 
 The board:
-${text}`,
+${text}${rounds.length ? `\n\nQuestions the user put to the whole board:\n${roundsText(board, rounds)}` : ""}${answers.length ? `\n\nThe user's answers to your earlier open questions:\n${answers.map((a) => `You asked: ${a.question}\nThey answered: ${a.answer}`).join("\n\n")}` : ""}`,
       }],
     });
     const msg = await stream.finalMessage();
