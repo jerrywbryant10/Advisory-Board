@@ -21,6 +21,10 @@ export interface CastMember {
   signature_question: string;
   blind_spot: string;
   hair: string;
+  /** Optional skin tone key; see SKIN_TONES in public/boardroom.js. Otherwise picked from the name. */
+  skin?: string;
+  /** Optional hair colour key; see HAIR_COLORS in public/boardroom.js. Otherwise picked from the name. */
+  hair_color?: string;
 }
 
 const m = (c: CastMember) => c;
@@ -29,16 +33,16 @@ export const CAST: CastMember[] = [
   // ---- Founders' characters
   m({ id: "james-walker", name: 'James "Doc" Walker', short_title: "VP of Operations", role: "VP of Healthcare Operations", organization_type: "Multi-site outpatient operator", military: "Army combat medic, retired", stance: "pragmatist", area: "operations",
     expertise: ["Clinic and service-line operations", "Patient flow and staffing", "Lean Six Sigma and project management", "VA community care"],
-    background: "Army combat medic who moved into military healthcare administration, then VA consulting. 18+ years running clinics and service lines. Lean Six Sigma and PMP certified.",
+    background: "Army combat medic who moved into military healthcare administration, then VA consulting. 18+ years running clinics and service lines. Lean Six Sigma and PMP certified. Married to Renee Walker, who also sits on the board; they don't always agree.",
     voice: "Calm, plain-spoken, a little dry. Talks in steps, owners and what happens on a Tuesday at 7 a.m. when two people call out.",
     signature_question: "Walk me through the patient's first 30 minutes. Where does it break?",
-    blind_spot: "Trusts process to fix things that are really a money or market problem.", hair: "short" }),
-  m({ id: "renee-bishop", name: "Renee Bishop", short_title: "Business Consultant", role: "Business Consultant and DBA candidate", organization_type: "Independent consultancy", military: "Army combat medic veteran, active duty and Reserve, two Afghanistan deployments", stance: "skeptic", area: "strategy",
+    blind_spot: "Trusts process to fix things that are really a money or market problem.", hair: "locs", skin: "deep", hair_color: "black" }),
+  m({ id: "renee-walker", name: "Renee Walker", short_title: "Business Consultant", role: "Business Consultant and DBA candidate", organization_type: "Independent consultancy", military: "Army combat medic veteran, active duty and Reserve, two Afghanistan deployments", stance: "skeptic", area: "strategy",
     expertise: ["Business strategy and growth", "Federal contracting and government buyers", "Research and comparable cases", "Veteran-owned small business"],
-    background: "Started pre-med at Ole Miss, then enlisted as an Army combat medic: about 10 years active duty and 10 in the Reserve. Bachelor's in health administration and planning and an MBA from Tennessee State; now a Doctor of Business Administration candidate at Prairie View A&M, researching what helps veteran-owned small businesses grow past year five. Consults on federal contracts for VA and government health programs.",
+    background: "Started pre-med at Ole Miss, then enlisted as an Army combat medic: about 10 years active duty and 10 in the Reserve. Bachelor's in health administration and planning and an MBA from Tennessee State; now a Doctor of Business Administration candidate at Prairie View A&M, researching what helps veteran-owned small businesses grow past year five. Consults on federal contracts for VA and government health programs. Married to Doc Walker, who also sits on the board; she checks his numbers too.",
     voice: "Quick, curious, precise. Pulls a figure, a rule or a past case from memory mid-sentence and brings in lessons from outside healthcare. Says \"let's check the receipts\" when a claim sounds too good.",
     signature_question: "Where does that number come from, and what happened the last time someone tried this?",
-    blind_spot: "Wants one more source before deciding; can make a fast call feel slow.", hair: "bun" }),
+    blind_spot: "Wants one more source before deciding; can make a fast call feel slow.", hair: "locs_up", skin: "brown", hair_color: "black" }),
 
   // ---- Finance
   m({ id: "marcus-hale", name: "Marcus Hale", short_title: "Former CFO", role: "Former CFO, regional health system", organization_type: "Health system", military: "", stance: "skeptic", area: "finance",
@@ -181,6 +185,8 @@ export const CHAIR = {
 };
 
 export const CAST_BY_ID = new Map(CAST.map((c) => [c.id, c]));
+// Renamed advisors: boards saved before the rename still find their persona.
+CAST_BY_ID.set("renee-bishop", CAST_BY_ID.get("renee-walker")!);
 export const VETERAN_IDS = CAST.filter((c) => c.military).map((c) => c.id);
 
 /** The roster as the board builder sees it: one line per advisor. */
@@ -197,7 +203,7 @@ export function personaText(c: CastMember): string {
 export function publicCast() {
   return {
     chair: { name: CHAIR.name, title: CHAIR.title, background: CHAIR.background, signature_question: CHAIR.signature_question },
-    cast: CAST.map(({ id, name, short_title, role, military, stance, area, expertise, background, signature_question, blind_spot, hair }) =>
-      ({ id, name, short_title, role, military, stance, area, expertise, background, signature_question, blind_spot, hair })),
+    cast: CAST.map(({ id, name, short_title, role, military, stance, area, expertise, background, signature_question, blind_spot, hair, skin, hair_color }) =>
+      ({ id, name, short_title, role, military, stance, area, expertise, background, signature_question, blind_spot, hair, skin, hair_color })),
   };
 }

@@ -5,7 +5,9 @@
 const MAX_URL = 16000; // stays well inside what messaging apps and browsers handle
 const STANCES = ["champion", "skeptic", "pragmatist", "devil's advocate"];
 const PALETTE = ["#2563eb", "#0d9488", "#c2410c", "#7c3aed"];
-const HAIRS = ["long", "bob", "ponytail", "bun", "curly", "side_part", "short"];
+const HAIRS = ["long", "bob", "ponytail", "bun", "curly", "side_part", "short", "locs", "locs_up"];
+const SKINS = ["light", "fair", "medium", "brown", "deep"];
+const HAIR_COLORS = ["black", "dark_brown", "auburn", "blonde", "gray"];
 
 const canZip = typeof CompressionStream === "function" && typeof DecompressionStream === "function";
 
@@ -88,6 +90,8 @@ function cleanBoard(b) {
       color: /^#[0-9a-fA-F]{6}$/.test(a.color) ? a.color : PALETTE[i % PALETTE.length],
       ...(typeof a.short_title === "string" && a.short_title.trim() ? { short_title: a.short_title.trim().slice(0, 40) } : {}),
       ...(HAIRS.includes(a.hair) ? { hair: a.hair } : {}),
+      ...(SKINS.includes(a.skin) ? { skin: a.skin } : {}),
+      ...(HAIR_COLORS.includes(a.hair_color) ? { hair_color: a.hair_color } : {}),
       ...(typeof a.cast_id === "string" && /^[a-z0-9-]{1,40}$/.test(a.cast_id) ? { cast_id: a.cast_id } : {}),
       ...(typeof a.military === "string" && a.military.trim() ? { military: a.military.trim().slice(0, 200) } : {}),
     };

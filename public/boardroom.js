@@ -5,6 +5,9 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ESC[c]);
 
 const SKIN = ["#f6d3b8", "#eab691", "#cf9468", "#a86b43", "#74492c"];
 const HAIR = ["#2b1d14", "#5a3a22", "#a0522d", "#dcb26a", "#9aa0a6", "#1d1d1f"];
+// Named looks a cast member can fix (netlify/lib/cast.mts); otherwise both come from the name.
+const SKIN_TONES = { light: SKIN[0], fair: SKIN[1], medium: SKIN[2], brown: SKIN[3], deep: SKIN[4] };
+const HAIR_COLORS = { black: "#1d1d1f", dark_brown: "#2b1d14", auburn: "#a0522d", blonde: "#dcb26a", gray: "#9aa0a6" };
 
 // 3D look: neutral light/shadow overlays laid over flat shapes, so any skin, hair
 // or clothing colour gets the same top-left key light, soft edge shadow and specular.
@@ -47,8 +50,9 @@ function outfit(role = "", name = "") {
  * down to the ears. `back` is drawn behind the head and shoulders, `front` over the head.
  * The board generator picks one per advisor; "Change look" on a card cycles them.
  */
-export const HAIR_STYLES = ["long", "bob", "ponytail", "bun", "curly", "side_part", "short"];
-const HAIR_LABELS = { long: "Long", bob: "Bob", ponytail: "Ponytail", bun: "Bun", curly: "Curly", side_part: "Side part", short: "Short" };
+export const HAIR_STYLES = ["long", "bob", "ponytail", "bun", "curly", "side_part", "short", "locs", "locs_up"];
+const HAIR_LABELS = { long: "Long", bob: "Bob", ponytail: "Ponytail", bun: "Bun", curly: "Curly", side_part: "Side part", short: "Short", locs: "Locs", locs_up: "Locs, pinned up" };
+const LOC_CAP = "M21.5 40C19 22 29.5 15 40 15S61 22 58.5 40C57 31 53 25 40 25S23 31 21.5 40Z";
 export const hairLabel = (k) => HAIR_LABELS[k] ?? k;
 
 function hairShapes(style) {
@@ -63,6 +67,14 @@ function hairShapes(style) {
       return { bun: true, front: "M22 38.5C20 22 29.5 16.5 40 16.5S60 22 58 38.5C56.5 31 52.5 26 40 26S23.5 31 22 38.5Z" };
     case "ponytail":
       return { tail: true, front: "M22 38.5C20 22 29.5 16.5 40 16.5S60 22 58 38.5C56.5 31 52.5 26 40 26S23.5 31 22 38.5Z" };
+    case "locs": // shoulder-length locs: strands behind the shoulders, more framing the face
+      return {
+        front: LOC_CAP, grooves: true,
+        backLocs: [[18.5, 30, 64], [22, 27, 67], [25.5, 25, 62], [54.5, 25, 62], [58, 27, 67], [61.5, 30, 64]],
+        frontLocs: [[22.5, 34, 58], [26, 31, 52], [54, 31, 52], [57.5, 34, 58]],
+      };
+    case "locs_up": // locs gathered into a high bun, a couple left down
+      return { front: LOC_CAP, grooves: true, locBun: true, frontLocs: [[22.5, 34, 54], [57.5, 34, 50]] };
     case "bob":
       return {
         back: "M19.5 31C18.5 43 19.5 51 22.5 56H57.5C60.5 51 61.5 43 60.5 31Z",
@@ -88,10 +100,18 @@ function hairLayers(style, color) {
   if (sh.tail) back += `<path d="M53 30C64 31 66 46 60 60 57 52 56 42 53 36Z" fill="${color}"/><path d="M53 30C64 31 66 46 60 60 57 52 56 42 53 36Z" fill="#000" opacity=".18"/>`;
   if (sh.bun) front += `<circle cx="40" cy="14.5" r="7.5" fill="${color}"/><circle cx="40" cy="14.5" r="7.5" fill="url(#ab-sph)"/>`;
   if (sh.curls) front += sh.curls.map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${color}"/><circle cx="${x}" cy="${y}" r="${r}" fill="url(#ab-sph)"/>`).join("");
+  const loc = ([x, y1, y2]) => `<rect x="${x - 1.8}" y="${y1}" width="3.6" height="${y2 - y1}" rx="1.8" fill="${color}"/><rect x="${x - 1.8}" y="${y1}" width="3.6" height="${y2 - y1}" rx="1.8" fill="url(#ab-cyl)"/>` +
+    Array.from({ length: Math.floor((y2 - y1) / 4.5) }, (_, k) => `<path d="M${x - 1.5} ${y1 + 3 + k * 4.5}q1.5 1.2 3 0" stroke="#fff" stroke-width=".5" fill="none" opacity=".22"/>`).join("");
+  if (sh.backLocs) back += sh.backLocs.map(loc).join("");
+  if (sh.locBun) front += `<circle cx="40" cy="14.5" r="8" fill="${color}"/><circle cx="40" cy="14.5" r="8" fill="url(#ab-sph)"/>` +
+    [[35, 13.5, 3.8], [40, 10.5, 3.8], [45, 13.5, 3.8], [37.5, 18, 3.4], [42.5, 18, 3.4]].map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="none" stroke="#fff" stroke-width=".6" opacity=".25"/>`).join("");
   if (sh.front) front += shade(sh.front);
+  if (sh.grooves) front += [[29, 26.5, 27, 37], [34.5, 25.5, 33.5, 30], [40, 25, 40, 30], [45.5, 25.5, 46.5, 30], [51, 26.5, 53, 37], [31.5, 18, 27.5, 24], [40, 16, 40, 24], [48.5, 18, 52.5, 24]]
+    .map(([x1, y1, x2, y2]) => `<path d="M${x1} ${y1}L${x2} ${y2}" stroke="#000" stroke-width=".9" opacity=".35" stroke-linecap="round"/>`).join("");
+  if (sh.frontLocs) front += sh.frontLocs.map(loc).join("");
   if (sh.strands) front += `<path d="M21.5 46C21 52 22 57 24.5 61L28 60C26 55 25 50 25.5 44ZM58.5 46C59 52 58 57 55.5 61L52 60C54 55 55 50 54.5 44Z" fill="${color}"/>`;
   if (sh.tail) front += `<rect x="52" y="29" width="4" height="5" rx="1.5" fill="#c8a860" transform="rotate(-20 54 31)"/>`;
-  if (style !== "receding" && style !== "curly") front += `<path d="M30.5 21.5q8-5 17-1" stroke="#fff" stroke-width="1.6" fill="none" stroke-linecap="round" opacity=".3"/>`;
+  if (!["receding", "curly", "locs", "locs_up"].includes(style)) front += `<path d="M30.5 21.5q8-5 17-1" stroke="#fff" stroke-width="1.6" fill="none" stroke-linecap="round" opacity=".3"/>`;
   return [back, front];
 }
 
@@ -162,9 +182,9 @@ function clothes(kind, color) {
  */
 export function character(person, { headOnly = false, chair = false } = {}) {
   const h = hash(person.name);
-  const skin = SKIN[h % SKIN.length];
+  const skin = SKIN_TONES[person.skin] ?? SKIN[h % SKIN.length];
   const hairStyle = chair ? "bob" : hairOf(person);
-  const hair = chair ? "#c7ccd1" : HAIR[(h >>> 7) % HAIR.length];
+  const hair = chair ? "#c7ccd1" : HAIR_COLORS[person.hair_color] ?? HAIR[(h >>> 7) % HAIR.length];
   const kind = chair ? "chair" : outfit(person.role, person.name);
   const glasses = chair || kind === "lawyer" || (h >>> 11) % 4 === 0
     ? `<g stroke="#1f2328" stroke-width="1.4"><circle cx="34" cy="37" r="4.4" fill="#fff" fill-opacity=".12"/><circle cx="46" cy="37" r="4.4" fill="#fff" fill-opacity=".12"/><path d="M38.4 37h3.2" fill="none"/></g>

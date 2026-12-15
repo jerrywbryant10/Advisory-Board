@@ -90,6 +90,8 @@ function seatAdvisors(out: BoardOut): Advisor[] {
       stance: c.stance,
       military: c.military || undefined,
       hair: c.hair,
+      skin: c.skin,
+      hair_color: c.hair_color,
       color: PALETTE[i % PALETTE.length],
       why_on_panel: String(s.why_on_panel ?? ""),
       opening_take: String(s.opening_take ?? ""),
