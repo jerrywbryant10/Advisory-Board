@@ -67,11 +67,10 @@ function hairShapes(style) {
       return { bun: true, front: "M22 38.5C20 22 29.5 16.5 40 16.5S60 22 58 38.5C56.5 31 52.5 26 40 26S23.5 31 22 38.5Z" };
     case "ponytail":
       return { tail: true, front: "M22 38.5C20 22 29.5 16.5 40 16.5S60 22 58 38.5C56.5 31 52.5 26 40 26S23.5 31 22 38.5Z" };
-    case "locs": // shoulder-length locs: strands behind the shoulders, more framing the face
+    case "locs": // shoulder-length locs hanging behind, face left open
       return {
         front: LOC_CAP, grooves: true,
-        backLocs: [[18.5, 30, 64], [22, 27, 67], [25.5, 25, 62], [54.5, 25, 62], [58, 27, 67], [61.5, 30, 64]],
-        frontLocs: [[22.5, 34, 58], [26, 31, 52], [54, 31, 52], [57.5, 34, 58]],
+        backLocs: [[19, 31, 60], [22.5, 28, 63], [57.5, 28, 63], [61, 31, 60]],
       };
     case "locs_up": // locs gathered into a high bun, a couple left down
       return { front: LOC_CAP, grooves: true, locBun: true, frontLocs: [[22.5, 34, 54], [57.5, 34, 50]] };
@@ -113,6 +112,15 @@ function hairLayers(style, color) {
   if (sh.tail) front += `<rect x="52" y="29" width="4" height="5" rx="1.5" fill="#c8a860" transform="rotate(-20 54 31)"/>`;
   if (!["receding", "curly", "locs", "locs_up"].includes(style)) front += `<path d="M30.5 21.5q8-5 17-1" stroke="#fff" stroke-width="1.6" fill="none" stroke-linecap="round" opacity=".3"/>`;
   return [back, front];
+}
+
+/** A short boxed beard and moustache, open around the mouth, with fuller brows. */
+function beard(color) {
+  const jaw = "M24 41C24.5 51 31 56.5 40 56.5S55.5 51 56 41C55 43.5 53.5 45.5 51.5 46.5 49 50.5 45 52 40 52S31 50.5 28.5 46.5C26.5 45.5 25 43.5 24 41Z";
+  return `<path d="${jaw}" fill="${color}"/><path d="${jaw}" fill="url(#ab-sph)" opacity=".6"/>
+    <path d="M35.6 42.7q4.4-2 8.8 0" stroke="${color}" stroke-width="1.8" fill="none" stroke-linecap="round"/>
+    <path d="M40 47.6v2.6" stroke="${color}" stroke-width="2.4" stroke-linecap="round"/>
+    <path d="M30.5 32.4l6-.8M43.5 31.6l6 .8" stroke="${color}" stroke-width="2" stroke-linecap="round"/>`;
 }
 
 /** The hairstyle an advisor is drawn with: their saved choice, else one picked from their name. */
@@ -206,7 +214,7 @@ export function character(person, { headOnly = false, chair = false } = {}) {
   const viewBox = headOnly ? "18 12 44 44" : "0 6 80 84";
   return `<svg class="char" viewBox="${viewBox}" aria-hidden="true" focusable="false">
     ${LIGHT}${chairBack}${hairBack}${body}
-    ${face(chair ? "pragmatist" : person.stance, skin)}${hairFront}${glasses}
+    ${face(chair ? "pragmatist" : person.stance, skin)}${!chair && person.beard ? beard(hair) : ""}${hairFront}${glasses}
   </svg>`;
 }
 

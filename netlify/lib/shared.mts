@@ -67,6 +67,7 @@ export interface Advisor {
   /** Avatar skin tone and hair colour keys; see public/boardroom.js. Optional. */
   skin?: string;
   hair_color?: string;
+  beard?: boolean;
   /** Roster id when the advisor comes from the standing cast (netlify/lib/cast.mts). */
   cast_id?: string;
   /** Military service in plain words; absent for civilians and older boards. */

@@ -92,6 +92,7 @@ function cleanBoard(b) {
       ...(HAIRS.includes(a.hair) ? { hair: a.hair } : {}),
       ...(SKINS.includes(a.skin) ? { skin: a.skin } : {}),
       ...(HAIR_COLORS.includes(a.hair_color) ? { hair_color: a.hair_color } : {}),
+      ...(a.beard === true ? { beard: true } : {}),
       ...(typeof a.cast_id === "string" && /^[a-z0-9-]{1,40}$/.test(a.cast_id) ? { cast_id: a.cast_id } : {}),
       ...(typeof a.military === "string" && a.military.trim() ? { military: a.military.trim().slice(0, 200) } : {}),
     };

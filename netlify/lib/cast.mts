@@ -25,6 +25,8 @@ export interface CastMember {
   skin?: string;
   /** Optional hair colour key; see HAIR_COLORS in public/boardroom.js. Otherwise picked from the name. */
   hair_color?: string;
+  /** Draw a short beard and moustache. */
+  beard?: boolean;
 }
 
 const m = (c: CastMember) => c;
@@ -36,7 +38,7 @@ export const CAST: CastMember[] = [
     background: "Army combat medic who moved into military healthcare administration, then VA consulting. 18+ years running clinics and service lines. Lean Six Sigma and PMP certified. Married to Renee Walker, who also sits on the board; they don't always agree.",
     voice: "Calm, plain-spoken, a little dry. Talks in steps, owners and what happens on a Tuesday at 7 a.m. when two people call out.",
     signature_question: "Walk me through the patient's first 30 minutes. Where does it break?",
-    blind_spot: "Trusts process to fix things that are really a money or market problem.", hair: "locs", skin: "deep", hair_color: "black" }),
+    blind_spot: "Trusts process to fix things that are really a money or market problem.", hair: "locs", skin: "deep", hair_color: "black", beard: true }),
   m({ id: "renee-walker", name: "Renee Walker", short_title: "Business Consultant", role: "Business Consultant and DBA candidate", organization_type: "Independent consultancy", military: "Army combat medic veteran, active duty and Reserve, two Afghanistan deployments", stance: "skeptic", area: "strategy",
     expertise: ["Business strategy and growth", "Federal contracting and government buyers", "Research and comparable cases", "Veteran-owned small business"],
     background: "Started pre-med at Ole Miss, then enlisted as an Army combat medic: about 10 years active duty and 10 in the Reserve. Bachelor's in health administration and planning and an MBA from Tennessee State; now a Doctor of Business Administration candidate at Prairie View A&M, researching what helps veteran-owned small businesses grow past year five. Consults on federal contracts for VA and government health programs. Married to Doc Walker, who also sits on the board; she checks his numbers too.",
@@ -203,7 +205,7 @@ export function personaText(c: CastMember): string {
 export function publicCast() {
   return {
     chair: { name: CHAIR.name, title: CHAIR.title, background: CHAIR.background, signature_question: CHAIR.signature_question },
-    cast: CAST.map(({ id, name, short_title, role, military, stance, area, expertise, background, signature_question, blind_spot, hair, skin, hair_color }) =>
-      ({ id, name, short_title, role, military, stance, area, expertise, background, signature_question, blind_spot, hair, skin, hair_color })),
+    cast: CAST.map(({ id, name, short_title, role, military, stance, area, expertise, background, signature_question, blind_spot, hair, skin, hair_color, beard }) =>
+      ({ id, name, short_title, role, military, stance, area, expertise, background, signature_question, blind_spot, hair, skin, hair_color, beard })),
   };
 }
