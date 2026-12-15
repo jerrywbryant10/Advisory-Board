@@ -78,6 +78,41 @@ function md(src) {
   return out.join("");
 }
 
+// ------------------------------------------------------------ where an answer came from
+// Every lookup source is free, official and public. Plain-words labels for each.
+const SOURCE_KINDS = [
+  [/^federal register/i, "Federal Register", "federal rules and notices"],
+  [/^ecfr/i, "eCFR", "current federal regulations"],
+  [/^pubmed/i, "PubMed", "published medical research"],
+  [/^clinicaltrials/i, "ClinicalTrials.gov", "clinical trials registry"],
+  [/^openfda/i, "openFDA", "FDA data"],
+  [/nppes|npi/i, "NPI Registry", "national provider registry (CMS)"],
+];
+function sourceKind(src) {
+  const s = String(src ?? "");
+  for (const [re, name, what] of SOURCE_KINDS) if (re.test(s)) return { name, what };
+  return { name: s || "Official website", what: /\.gov$|\.gov\b/i.test(s) ? "official government website" : "official website" };
+}
+
+/** The "Where this came from" footer under an advisor's answer. */
+function provenance(items, advisor) {
+  const who = esc(firstName(advisor.name));
+  if (!items?.length) {
+    return `<p class="provenance-note">From ${who}'s experience. Nothing was looked up for this answer, so check key facts before relying on them.</p>`;
+  }
+  const kinds = [];
+  for (const it of items) {
+    const k = sourceKind(it.source);
+    if (!kinds.some((x) => x.name === k.name)) kinds.push(k);
+  }
+  return `<div class="provenance">
+    <p class="provenance-head">Where this came from</p>
+    <ul class="provenance-kinds">${kinds.map((k) => `<li><strong>${esc(k.name)}</strong> <span>${esc(k.what)}</span></li>`).join("")}</ul>
+    <details class="sources"><summary>See the ${items.length} source${items.length === 1 ? "" : "s"}</summary><ol>${items.map((s) => `<li><a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.title)}</a><br><span class="src">${esc(sourceKind(s.source).name)}${s.detail ? " · " + esc(s.detail) : ""}</span></li>`).join("")}</ol></details>
+    <p class="provenance-note">Free, official public sources. ${who} summarizes them; open the links to confirm.</p>
+  </div>`;
+}
+
 // ------------------------------------------------------------ API
 async function api(path, body, { stream = false, signal } = {}) {
   const res = await fetch(path, {
@@ -340,7 +375,7 @@ function verdictHtml(entry, { busy = false, error = "" } = {}) {
     ${v.disagreements.length ? `<h4 class="card-label">Where they disagree</h4>${list(v.disagreements)}` : ""}
     ${v.next_steps.length ? `<h4 class="card-label">Your next three steps</h4>${list(v.next_steps, "ol")}` : ""}
     ${answerBox}
-    <p class="small muted" style="margin:0">${basis} · ${esc(new Date(v.at).toLocaleDateString())}. A brainstorming verdict from an AI persona, not professional advice.</p>
+    <p class="small muted" style="margin:0">${basis} · ${esc(new Date(v.at).toLocaleDateString())}. Built from what the board told you, so the sources are in each advisor's chat. A brainstorming verdict from an AI persona, not professional advice.</p>
     ${err}<button type="button" class="btn ${stale ? "" : "ghost"}" id="verdictGo">${stale ? "Update the verdict with your latest input" : "Ask again"}</button>`;
 }
 
@@ -396,6 +431,7 @@ function roundtableHtml(entry, { busy = "", error = "" } = {}) {
   return `<h2 id="rtTitle" style="margin:0">Ask the whole board</h2>
     <p class="small muted" style="margin:0">One question, and every advisor answers in turn. They'll push back on each other, too.</p>
     ${rounds.map((r) => roundHtml(entry, r)).join("")}
+    ${rounds.length ? `<p class="provenance-note">Board discussion answers come from each advisor's experience. Nothing is looked up here, so for cited sources ask an advisor one-on-one.</p>` : ""}
     ${busy ? `<div class="round"><p class="round-q"><strong>You asked the board:</strong> ${esc(busy)}</p><p class="verdict-busy" role="status">The board is talking it over…</p></div>` : ""}
     ${error ? `<p class="error">${esc(error)}</p>` : ""}
     <form class="answer-form" id="rtForm">
@@ -518,7 +554,7 @@ function viewChat(entry, advisor) {
     }).join("")}</nav>
     <div class="thread" id="thread" aria-live="polite">
       <div class="intro">${avatar(advisor)}<div><strong>${esc(advisor.name)}</strong> <span class="tag">${esc(advisor.stance)}</span><div class="small muted">${esc(advisor.role)}</div>${advisor.military ? `<div class="vet">★ ${esc(advisor.military)}</div>` : ""}</div></div>
-      <div class="msg assistant"><div class="body">${md(advisor.opening_take)}</div></div>
+      <div class="msg assistant"><div class="body">${md(advisor.opening_take)}<p class="provenance-note">First take, from ${esc(firstName(advisor.name))}'s experience. Ask a question and ${esc(firstName(advisor.name))} will check official sources where it matters.</p></div></div>
     </div>
     <div class="suggestions" id="suggestions"></div>
     <form class="chat-input" id="chatForm">
@@ -532,10 +568,7 @@ function viewChat(entry, advisor) {
   const ta = $("#chatText");
   const sendBtn = $("#sendBtn");
 
-  const renderSources = (items) =>
-    items?.length
-      ? `<details class="sources"><summary>Sources (${items.length})</summary><ol>${items.map((s) => `<li><a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.title)}</a><br><span class="src">${esc(s.source)}${s.detail ? " · " + esc(s.detail) : ""}</span></li>`).join("")}</ol></details>`
-      : "";
+  const renderSources = (items) => provenance(items, advisor);
 
   const addMsg = (m) => {
     const el = document.createElement("div");
